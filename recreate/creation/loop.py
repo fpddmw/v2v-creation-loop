@@ -111,6 +111,9 @@ class Creation:
         return self.root / f"round_{self.round_id:03d}"
 
     def mark(self, stage, **fields):
+        if stage in {"accepted", "complete"}:
+            self.state.pop("error", None)
+            self.state.pop("failed_stage", None)
         self.state.update(stage=stage, round=self.round_id, **fields)
         write_json(self.state_path, self.state)
         print(f"[{stage}] round {self.round_id}", flush=True)
