@@ -25,7 +25,7 @@ MOVEMENT = {
 STAGES = ("init", "explore", "imagine", "analyze", "build", "verify", "deliver")
 GENERATED = (
     "/.runtime/", "/node_modules/", "/reference_screenshots/", "/verification/",
-    "/candidate_screenshots/", "/.agents/", "/tools/",
+    "/candidate_screenshots/", "/.agents/", "/tools/", "/builder_checks.json",
     "/GAMEPLAY.md", "/game_design.json", "/EVIDENCE.md", "/checkpoints.json",
     "/motion_track.json", "/space_track.json", "/audio_track.json", "/feel_track.json",
 )

@@ -81,7 +81,8 @@ def main(argv: list[str]) -> int:
     if delivery.exists():
         shutil.rmtree(delivery)
     game = delivery / "game"
-    shutil.copytree(root, game, ignore=lambda d, names: [n for n in names if n in NOT_GAME or Path(n).suffix.lower() in VIDEO])
+    excluded = NOT_GAME | {"builder_checks.json"} if data.get("creation") else NOT_GAME
+    shutil.copytree(root, game, ignore=lambda d, names: [n for n in names if n in excluded or Path(n).suffix.lower() in VIDEO])
     checks: list[dict[str, Any]] = []
     checks.append({"check": "the page exists", "value": (game / "index.html").is_file(), "pass": (game / "index.html").is_file(),
                    "why": "index.html is what a browser opens"})
@@ -135,7 +136,7 @@ def main(argv: list[str]) -> int:
         revision = git(root, "rev-parse", "HEAD") if (root / ".git").is_dir() else None
         replay_errors = (comparison.get("page_errors") or {}).get("count", 0)
         checked = bool(revision and revision == feedback.get("game_commit") and feedback.get("passed")
-                       and not git(root, "status", "--porcelain")
+                       and not git(root, "status", "--porcelain", "--", ".", ":(exclude)builder_checks.json")
                        and comparison.get("sheets") and not replay_errors)
         checks.append({"check": "verified traversal and native comparison",
                        "value": f"scene {values.get('scene')}, control {values.get('control')}", "pass": checked,
