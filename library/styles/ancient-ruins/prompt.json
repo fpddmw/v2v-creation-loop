@@ -1,0 +1,23 @@
+{
+  "schema_version": "v2v.style_prompt.v1",
+  "style_id": "ancient-ruins",
+  "style_summary": "Stylized low-poly carved-stone ancient dungeon ruins with chunky beveled stone arches, warm torch sconces against cool twilight shadows, and clear modular game geometry.",
+  "composition_rules": [
+    "First-person gameplay screenshot framing at 1.65 m eye height looking straight along a walkable stone floor corridor",
+    "Include at least two readable architectural landmarks (carved archway, stone pillar, brazier/torch) matching KayKit Dungeon proportions",
+    "Leave an unobstructed forward sightline and doorway/archway opening for Matrix-Game exploration",
+    "Zero HUD, zero UI overlays, zero text, zero split-screen or montage cuts"
+  ],
+  "positive_template": "{subject}, {setting}, stylized low-poly 3D adventure game first-person gameplay screenshot, chunky beveled carved stone blocks and arches, cool slate stone shadows balanced with warm amber torchlight (#e89947), clean architectural silhouettes, unified stylized shading, eye-level grounded view, clear stone floor path leading forward",
+  "negative_guidance": [
+    "photorealistic micro-clutter",
+    "cinematic concept panorama",
+    "aerial orthographic overview",
+    "dense grass or chaotic foliage",
+    "crowded characters",
+    "HUD",
+    "UI text",
+    "watermark",
+    "motion blur or jump cuts"
+  ]
+}

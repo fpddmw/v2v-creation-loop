@@ -68,6 +68,11 @@ def register(parser: argparse.ArgumentParser) -> None:
         handler=lambda a: vision.observe(a.video, round_id=a.round_id, out_dir=a.out, count=a.count, sample_width=a.width)
     )
 
+    p_san = sub.add_parser("sanity", help="Run deterministic decode & static-camera flicker sanity check")
+    p_san.add_argument("--observation", type=Path, required=True)
+    p_san.add_argument("--out", type=Path, default=None)
+    p_san.set_defaults(handler=lambda a: vision.check_sanity(a.observation, out_path=a.out))
+
 
 def _unused(_: Any) -> None:
     return None

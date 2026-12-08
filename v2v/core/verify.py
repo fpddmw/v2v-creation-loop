@@ -23,6 +23,7 @@ from PIL import Image, ImageDraw, ImageFont, ImageStat
 from v2v.contracts import (
     CONTROL_KEYS,
     CreationRoutes,
+    RouteStep,
     VerificationIssue,
     VerificationResult,
     atomic_write_json,
@@ -48,7 +49,7 @@ from v2v.internal.browser import (
     run_replay_session,
     serve_static,
 )
-from v2v.internal.ffmpeg import ensure_ffmpeg_on_path
+from v2v.internal.ffmpeg import ensure_ffmpeg_on_path, ffmpeg_exe
 from v2v.internal.process import heavy_job, run_isolated
 from v2v.internal.recording_media import session_video
 
@@ -683,11 +684,49 @@ def _camera(page: Any) -> dict[str, Any]:
     return camera
 
 
-def _navigate(page: Any, url: str, checkpoint: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def _navigate(
+    page: Any,
+    url: str,
+    checkpoint: Mapping[str, Any] | None = None,
+    *,
+    errors: Sequence[str] | None = None,
+) -> dict[str, Any]:
     page.goto(launch_url(url, checkpoint), wait_until="load", timeout=30000)
+    if errors:
+        raise VerifyError("Browser runtime errors on load: " + "; ".join(errors[:5]))
     page.wait_for_function("!!window.__gbbSceneProbe?.()?.camera", timeout=10000)
     page.locator("canvas:visible").first.wait_for(timeout=10000)
     return _camera(page)
+
+
+def _mean_abs_image_diff(path_a: Path, path_b: Path) -> float:
+    import numpy as np
+
+    with Image.open(path_a) as img_a, Image.open(path_b) as img_b:
+        arr_a = np.asarray(img_a.convert("RGB"), dtype=np.float32)
+        arr_b = np.asarray(img_b.convert("RGB"), dtype=np.float32)
+    if arr_a.shape != arr_b.shape:
+        with Image.open(path_b) as img_b:
+            arr_b = np.asarray(img_b.convert("RGB").resize((arr_a.shape[1], arr_a.shape[0])), dtype=np.float32)
+    return float(np.mean(np.abs(arr_a - arr_b)))
+
+
+def _capture_frontier_views(page: Any, out: Path, center_pos: Sequence[float]) -> tuple[Path, list[str]]:
+    overhead = page.evaluate("(centre) => window.__gbbTopDown?.({centre, size_m: 30, pixels: 512})", list(center_pos))
+    if not overhead or not overhead.startswith("data:image/png;base64,"):
+        raise VerifyError("Use installTopDownProbe() to capture frontier_topdown.png")
+    topdown_path = out / "frontier_topdown.png"
+    topdown_path.write_bytes(base64.b64decode(overhead.split(",", 1)[1], validate=True))
+    views = [str(topdown_path)]
+    for label, dx in (("left", -180), ("right", 360)):
+        page.evaluate("(dx) => window.__gbbMouseMove(dx, 0)", dx)
+        page.evaluate("() => new Promise(requestAnimationFrame)")
+        vpath = out / f"frontier_{label}.png"
+        page.screenshot(path=vpath)
+        views.append(str(vpath))
+    page.evaluate("window.__gbbMouseMove(-180, 0)")
+    page.evaluate("() => new Promise(requestAnimationFrame)")
+    return topdown_path, views
 
 
 def _walk(page: Any, leg: list[dict[str, Any]], *, max_steps: int = 20) -> dict[str, Any]:
@@ -723,8 +762,10 @@ def seam(
     historical: Sequence[Mapping[str, Any]] = (),
     historical_routes: Sequence[list[dict[str, Any]]] = (),
     out_dir: Path | str,
+    require_interaction: bool = False,
+    required_interaction_key: str = "KeyE",
 ) -> VerificationResult:
-    """Verify historical checkpoints, outbound/return_path seam traversal, tagged landmarks, and spawn walk."""
+    """Verify historical checkpoints, outbound/return_path seam traversal, tagged landmarks, optional interaction gate, and spawn walk."""
     from playwright.sync_api import sync_playwright
 
     game = Path(game_dir).resolve(strict=True)
@@ -733,11 +774,14 @@ def seam(
     ckpt = {"id": checkpoint} if isinstance(checkpoint, str) else dict(checkpoint)
     routes_file = Path(routes_path).resolve(strict=True) if routes_path else (game / "creation_routes.json")
     raw_route = json.loads(routes_file.read_text(encoding="utf-8"))
-    CreationRoutes.from_dict(raw_route)  # contract schema validation
+    parsed_routes = CreationRoutes.from_dict(raw_route)  # contract schema validation
+    if require_interaction and parsed_routes.interaction is None:
+        raise VerifyError("Round requires an 'interaction' check in creation_routes.json")
 
     reports: list[dict[str, Any]] = []
     errors: list[str] = []
     continuous_walk = None
+    interaction_report: dict[str, Any] | None = None
 
     with serve_static(game) as url, sync_playwright() as playwright:
         browser = launch_chromium(playwright, headless=True)
@@ -749,10 +793,10 @@ def seam(
             page = context.new_page()
             page.on("pageerror", lambda err: errors.append(str(err)))
 
-            spawn = _navigate(page, url)
+            spawn = _navigate(page, url, errors=errors)
             reports.append({"checkpoint": "spawn", "camera": spawn})
             for entrance in [*historical, ckpt]:
-                actual = _navigate(page, url, entrance)
+                actual = _navigate(page, url, entrance, errors=errors)
                 expected = entrance.get("pose")
                 if expected and (
                     dist(actual["position"], expected["position"]) > 0.5
@@ -780,20 +824,7 @@ def seam(
             if not frontier_objects:
                 raise VerifyError("Outbound frontier shows no visible tagObject landmark for next-round seam")
 
-            overhead = page.evaluate("(centre) => window.__gbbTopDown?.({centre, size_m: 30, pixels: 512})", frontier["position"])
-            if not overhead or not overhead.startswith("data:image/png;base64,"):
-                raise VerifyError("Use installTopDownProbe() to capture frontier_topdown.png")
-            topdown_path = out / "frontier_topdown.png"
-            topdown_path.write_bytes(base64.b64decode(overhead.split(",", 1)[1], validate=True))
-            views = [str(topdown_path)]
-            for label, dx in (("left", -180), ("right", 360)):
-                page.evaluate("(dx) => window.__gbbMouseMove(dx, 0)", dx)
-                page.evaluate("() => new Promise(requestAnimationFrame)")
-                vpath = out / f"frontier_{label}.png"
-                page.screenshot(path=vpath)
-                views.append(str(vpath))
-            page.evaluate("window.__gbbMouseMove(-180, 0)")
-            page.evaluate("() => new Promise(requestAnimationFrame)")
+            topdown_path, views = _capture_frontier_views(page, out, frontier["position"])
 
             returned = _walk(page, raw_route["return_path"])
             return_dist = dist(start["position"], returned["position"])
@@ -801,12 +832,12 @@ def seam(
                 raise VerifyError(f"Return route stopped {return_dist:.2f} m from start (limit 2.0 m)")
 
             if historical:
-                continuous_spawn = _navigate(page, url)
+                continuous_spawn = _navigate(page, url, errors=errors)
                 page.locator("canvas:visible").first.click()
                 continuous_leg = raw_route.get("from_spawn") or (
                     [cmd for leg in historical_routes for cmd in leg] + raw_route["outbound"]
                 )
-                continuous_end = _walk(page, continuous_leg, max_steps=60)
+                continuous_end = _walk(page, continuous_leg, max_steps=80)
                 goal_distance = dist(continuous_spawn["position"], frontier["position"])
                 end_distance = dist(continuous_end["position"], frontier["position"])
                 if dist(continuous_spawn["position"], continuous_end["position"]) < 1.5 or end_distance > max(3.5, 0.25 * goal_distance):
@@ -817,6 +848,77 @@ def seam(
                     "target_frontier": frontier["position"],
                     "distance_to_frontier_m": round(end_distance, 3),
                 }
+
+            if parsed_routes.interaction is not None:
+                inter = parsed_routes.interaction
+                inter_raw = raw_route["interaction"]
+                req_key = required_interaction_key if require_interaction else inter.required_key
+                trigger_keys = {k for step in inter_raw["trigger"] for k in step.get("keys") or []}
+                if req_key not in trigger_keys:
+                    raise VerifyError(f"Interaction {inter.id} trigger must press {req_key}")
+
+                _navigate(page, url, ckpt, errors=errors)
+                page.locator("canvas:visible").first.click()
+                gate_pose = _walk(page, raw_route["outbound"])
+                before_int_path = out / "interaction_before.png"
+                page.screenshot(path=before_int_path)
+
+                blocked_advance_m: float | None = None
+                if inter.blocked_probe is not None:
+                    blocked_end = _walk(page, inter_raw["blocked_probe"], max_steps=10)
+                    blocked_advance_m = dist(gate_pose["position"], blocked_end["position"])
+                    if blocked_advance_m >= 0.85:
+                        raise VerifyError(
+                            f"Interaction {inter.id} did not block passage before {req_key} (moved {blocked_advance_m:.2f} m)"
+                        )
+                    _navigate(page, url, ckpt, errors=errors)
+                    page.locator("canvas:visible").first.click()
+                    gate_pose = _walk(page, raw_route["outbound"])
+
+                _walk(page, inter_raw["trigger"], max_steps=10)
+                if inter.settle_ms > 0:
+                    page.wait_for_timeout(inter.settle_ms)
+                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                after_int_path = out / "interaction_after.png"
+                page.screenshot(path=after_int_path)
+                pixel_diff = _mean_abs_image_diff(before_int_path, after_int_path)
+                if pixel_diff < 1.5:
+                    raise VerifyError(
+                        f"Interaction {inter.id} did not visibly change rendered view (diff={pixel_diff:.2f} < 1.5)"
+                    )
+
+                after_shot = page.evaluate("window.__gbbSceneProbe()")
+                after_objects = [obj for obj in (after_shot or {}).get("objects", []) if obj.get("visible", True)]
+                if inter.use_post_interaction_anchor:
+                    shutil.copy2(after_int_path, anchor_path)
+                    topdown_path, views = _capture_frontier_views(page, out, gate_pose["position"])
+
+                pass_advance_m: float | None = None
+                if inter.pass_probe is not None:
+                    pass_end = _walk(page, inter_raw["pass_probe"], max_steps=10)
+                    pass_advance_m = dist(gate_pose["position"], pass_end["position"])
+                    if pass_advance_m < 0.5:
+                        raise VerifyError(
+                            f"Interaction {inter.id} did not open passable space after {req_key} (moved {pass_advance_m:.2f} m)"
+                        )
+                    if blocked_advance_m is not None and pass_advance_m <= blocked_advance_m + 0.3:
+                        raise VerifyError(
+                            f"Interaction {inter.id} pass_probe ({pass_advance_m:.2f} m) did not exceed blocked_probe ({blocked_advance_m:.2f} m)"
+                        )
+
+                interaction_report = {
+                    "id": inter.id,
+                    "passed": True,
+                    "required_key": req_key,
+                    "pixel_diff": round(pixel_diff, 3),
+                    "before_image": str(before_int_path),
+                    "after_image": str(after_int_path),
+                    "post_interaction_anchor": str(anchor_path) if inter.use_post_interaction_anchor else None,
+                    "blocked_advance_m": round(blocked_advance_m, 3) if blocked_advance_m is not None else None,
+                    "pass_advance_m": round(pass_advance_m, 3) if pass_advance_m is not None else None,
+                    "after_objects": after_objects,
+                }
+
             if errors:
                 raise VerifyError("Browser runtime errors: " + "; ".join(errors[:5]))
         finally:
@@ -834,22 +936,247 @@ def seam(
         "next_anchor_sha256": sha256_file(anchor_path),
         "views": views,
         **({"continuous_walk": continuous_walk} if continuous_walk is not None else {}),
+        **({"interaction": interaction_report} if interaction_report is not None else {}),
     }
     atomic_write_json(out / "seam_report.json", report)
+    metrics: dict[str, Any] = {
+        "outbound_distance_m": round(outbound_dist, 3),
+        "return_error_m": round(return_dist, 3),
+        "frontier_landmarks": len(frontier_objects),
+    }
+    artifacts: dict[str, str] = {
+        "seam_report": str(out / "seam_report.json"),
+        "next_anchor": str(anchor_path),
+        "topdown": str(topdown_path),
+    }
+    if interaction_report is not None:
+        metrics["interaction_passed"] = True
+        metrics["interaction_pixel_diff"] = interaction_report["pixel_diff"]
+        if interaction_report.get("blocked_advance_m") is not None:
+            metrics["interaction_blocked_advance_m"] = interaction_report["blocked_advance_m"]
+        if interaction_report.get("pass_advance_m") is not None:
+            metrics["interaction_pass_advance_m"] = interaction_report["pass_advance_m"]
+        artifacts["interaction_before"] = interaction_report["before_image"]
+        artifacts["interaction_after"] = interaction_report["after_image"]
+
     result = VerificationResult(
         kind="seam",
         passed=True,
-        summary=f"outbound={outbound_dist:.2f}m return_err={return_dist:.2f}m landmarks={len(frontier_objects)}",
-        metrics={
-            "outbound_distance_m": round(outbound_dist, 3),
-            "return_error_m": round(return_dist, 3),
-            "frontier_landmarks": len(frontier_objects),
-        },
-        artifacts={"seam_report": str(out / "seam_report.json"), "next_anchor": str(anchor_path), "topdown": str(topdown_path)},
+        summary=(
+            f"outbound={outbound_dist:.2f}m return_err={return_dist:.2f}m landmarks={len(frontier_objects)}"
+            + (f" interaction={interaction_report['id']}:ok" if interaction_report else "")
+        ),
+        metrics=metrics,
+        artifacts=artifacts,
         raw=report,
     )
     result.save(out / "verification.json")
     return result
+
+
+def capture_interaction_anchor(
+    game_dir: Path | str,
+    checkpoint: Mapping[str, Any] | str,
+    out_dir: Path | str,
+    *,
+    routes_path: Path | str | None = None,
+    interaction: Mapping[str, Any] | None = None,
+    outbound: Sequence[Mapping[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Execute an explicit runtime interaction in headless Chromium and capture post-interaction `anchor.png` + views."""
+    from playwright.sync_api import sync_playwright
+
+    game = Path(game_dir).resolve(strict=True)
+    out = Path(out_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    ckpt = {"id": checkpoint} if isinstance(checkpoint, str) else dict(checkpoint)
+
+    routes_file = Path(routes_path).resolve(strict=True) if routes_path else (game / "creation_routes.json")
+    raw_route = json.loads(routes_file.read_text(encoding="utf-8")) if routes_file.is_file() else {}
+    outbound_steps = list(outbound or raw_route.get("outbound") or [])
+    inter_raw = dict(interaction or raw_route.get("interaction") or {})
+    if not inter_raw or not inter_raw.get("trigger"):
+        raise VerifyError("capture_interaction_anchor requires interaction trigger steps")
+
+    trigger_steps = [dict(s) for s in inter_raw["trigger"]]
+    for step in trigger_steps:
+        RouteStep.from_dict(step)
+    settle_ms = int(inter_raw.get("settle_ms", 600))
+    errors: list[str] = []
+    before_path = out / "before_interaction.png"
+    anchor_path = out / "anchor.png"
+
+    with serve_static(game) as url, sync_playwright() as playwright:
+        browser = launch_chromium(playwright, headless=True)
+        context = new_isolated_context(browser, viewport={"width": 640, "height": 352}, device_scale_factor=1)
+        try:
+            context.add_init_script(_controls_probe.POINTER_LOCK_SCRIPT)
+            origin = urlsplit(url).netloc
+            context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == origin else route.abort())
+            page = context.new_page()
+            page.on("pageerror", lambda err: errors.append(str(err)))
+
+            pose = _navigate(page, url, ckpt, errors=errors)
+            page.locator("canvas:visible").first.click()
+            if outbound_steps:
+                pose = _walk(page, outbound_steps, max_steps=20)
+            page.screenshot(path=before_path)
+            _walk(page, trigger_steps, max_steps=10)
+            if settle_ms > 0:
+                page.wait_for_timeout(settle_ms)
+            page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+            page.screenshot(path=anchor_path)
+            pixel_diff = _mean_abs_image_diff(before_path, anchor_path)
+            if pixel_diff < 1.5:
+                raise VerifyError(
+                    f"capture_interaction_anchor observed insufficient visual change (diff={pixel_diff:.2f} < 1.5)"
+                )
+            shot = page.evaluate("window.__gbbSceneProbe()")
+            visible_objects = [obj for obj in (shot or {}).get("objects", []) if obj.get("visible", True)]
+            topdown_path, views = _capture_frontier_views(page, out, pose["position"])
+            if errors:
+                raise VerifyError("Browser runtime errors: " + "; ".join(errors[:5]))
+        finally:
+            context.close()
+            browser.close()
+
+    report = {
+        "schema_version": "v2v.interaction_anchor.v1",
+        "game_dir": str(game),
+        "checkpoint_id": ckpt["id"],
+        "interaction_id": inter_raw.get("id", "interaction"),
+        "anchor_path": str(anchor_path),
+        "anchor_sha256": sha256_file(anchor_path),
+        "before_image": str(before_path),
+        "pixel_diff": round(pixel_diff, 3),
+        "pose": pose,
+        "topdown_path": str(topdown_path),
+        "views": views,
+        "visible_objects": visible_objects,
+    }
+    atomic_write_json(out / "capture_report.json", report)
+    return report
+
+
+def record_playthrough(
+    game_dir: Path | str,
+    out_dir: Path | str,
+    *,
+    routes_path: Path | str | None = None,
+    steps: Sequence[Mapping[str, Any]] | None = None,
+    viewport: tuple[int, int] = (1280, 720),
+) -> dict[str, Any]:
+    """Record one continuous real-player playthrough video from root spawn (never via setPose)."""
+    from playwright.sync_api import sync_playwright
+
+    game = Path(game_dir).resolve(strict=True)
+    out = Path(out_dir).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    if steps is not None:
+        route_steps = [dict(s) for s in steps]
+    else:
+        routes_file = Path(routes_path).resolve(strict=True) if routes_path else (game / "creation_routes.json")
+        raw_route = json.loads(routes_file.read_text(encoding="utf-8"))
+        CreationRoutes.from_dict(raw_route)
+        route_steps = list(
+            raw_route.get("playthrough")
+            or ((raw_route.get("from_spawn") or raw_route["outbound"]) + raw_route["return_path"])
+        )
+
+    if not 1 <= len(route_steps) <= 120:
+        raise VerifyError("Playthrough route must have 1 to 120 steps")
+    for step in route_steps:
+        RouteStep.from_dict(step)
+
+    errors: list[str] = []
+    used_keys: list[str] = []
+    seen_keys: set[str] = set()
+    max_dist = 0.0
+    final_frame = out / "final_frame.png"
+    mp4_path = out / "playthrough.mp4"
+
+    with tempfile.TemporaryDirectory(prefix="v2v-playthrough-") as tmp_dir, serve_static(game) as url, sync_playwright() as playwright:
+        browser = launch_chromium(playwright, headless=True)
+        context = new_isolated_context(
+            browser,
+            viewport={"width": viewport[0], "height": viewport[1]},
+            device_scale_factor=1,
+            record_video_dir=str(tmp_dir),
+            record_video_size={"width": viewport[0], "height": viewport[1]},
+        )
+        video_handle = None
+        try:
+            context.add_init_script(_controls_probe.POINTER_LOCK_SCRIPT)
+            origin = urlsplit(url).netloc
+            context.route("**/*", lambda route: route.continue_() if urlsplit(route.request.url).netloc == origin else route.abort())
+            page = context.new_page()
+            video_handle = page.video
+            page.on("pageerror", lambda err: errors.append(str(err)))
+
+            start_pose = _navigate(page, url, errors=errors)
+            page.locator("canvas:visible").first.click()
+            page.wait_for_timeout(150)
+
+            end_pose = start_pose
+            for step in route_steps:
+                for key in step.get("keys") or []:
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        used_keys.append(key)
+                end_pose = _walk(page, [step], max_steps=1)
+                max_dist = max(max_dist, dist(start_pose["position"], end_pose["position"]))
+            page.wait_for_timeout(200)
+            page.screenshot(path=final_frame)
+            page.close()
+            raw_webm = Path(video_handle.path()) if video_handle is not None else None
+        finally:
+            context.close()
+            browser.close()
+
+        if errors:
+            raise VerifyError("Playthrough runtime errors: " + "; ".join(errors[:5]))
+        if raw_webm is None or not raw_webm.is_file() or raw_webm.stat().st_size == 0:
+            raise VerifyError("Playthrough failed to record browser video")
+
+        proc = subprocess.run(
+            [
+                ffmpeg_exe(),
+                "-v",
+                "error",
+                "-y",
+                "-i",
+                str(raw_webm),
+                "-c:v",
+                "libx264",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(mp4_path),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if proc.returncode != 0 or not mp4_path.is_file() or mp4_path.stat().st_size == 0:
+            raise VerifyError(f"FFmpeg playthrough transcode failed: {proc.stderr.strip()}")
+
+    report = {
+        "schema_version": "v2v.playthrough.v1",
+        "game_dir": str(game),
+        "video_path": str(mp4_path),
+        "final_frame": str(final_frame),
+        "start_pose": start_pose,
+        "end_pose": end_pose,
+        "max_distance_from_spawn_m": round(max_dist, 3),
+        "return_distance_to_spawn_m": round(dist(start_pose["position"], end_pose["position"]), 3),
+        "step_count": len(route_steps),
+        "used_keys": used_keys,
+        "errors": errors,
+    }
+    atomic_write_json(out / "playthrough_report.json", report)
+    return report
 
 
 if __name__ == "__main__":

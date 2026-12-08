@@ -14,5 +14,7 @@ When analyzing a generated exploration clip (e.g., from Matrix-Game or a fixture
    - `inferred_fill`: off-camera or blurred regions (side walls, return sightlines, backing geometry) that the builder must plausibly complete so a human can explore cleanly without falling off the world.
    - `ignored_artifacts`: temporal flicker, texture swimming, impossible Escher warping, or floating fragments caused by diffusion errors—do NOT instruct the builder to faithfully reproduce model distortions.
 
-2. **Treat camera motion as approximate**:
-   - Synthetic rollouts can drift subtly from commanded keyboard/mouse inputs. Trust visible landmark parallax over minor optical-flow jitter, while keeping `player_camera.hfov_deg` and `eye_height_m` consistent across rounds.
+2. **Treat camera motion as approximate (strict 4-way provenance)**:
+   - Keep `ActionSchedule` (requested model inputs), `MotionTrack` (estimated visual motion), `ActionTrace` (compiled replay inputs), and runtime trace (`probe.json`) strictly separate. Do not add replay-only game shortcuts to match synthetic motion.
+   - Pair with `skills/video/review/SKILL.md` for discrete `verdict` evaluation (`continuity`, `novelty`, `geometry`, `buildability` ∈ `pass|weak|fail`) and structured `failure_type` / `retry_hint` rejection when no new buildable 3D space is revealed.
+   - Trust visible landmark parallax over minor optical-flow jitter, while keeping `player_camera.hfov_deg` and `eye_height_m` consistent across rounds.

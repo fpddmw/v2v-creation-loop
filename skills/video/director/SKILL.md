@@ -1,0 +1,35 @@
+---
+name: video-director
+description: Plan grounded world-model video exploration (`ExplorationPlan`) from `WorldState`, rendered frontier views, runtime interaction state, and prior Video+Build feedback.
+---
+
+# Video Director
+
+Act as a grounded virtual cinematographer and level exploration director. Select conditions that make the world model reveal **one continuous, buildable 3D extension** from the real executable game.
+
+## 1. Required Inputs
+Read all available inputs before emitting `exploration_plan.json`:
+1. `WorldState` (`world_state.json`): accepted rounds, historical checkpoints, current `frontier`, `interactions`, and `round_feedback` (both **Video Feedback** and **Build Feedback**!).
+2. Current frontier captures: `anchor.png` plus `frontier_topdown.png`, `frontier_left.png`, `frontier_right.png` when present.
+3. Style & primitive libraries: `library/styles/<style>/STYLE.md`, `library/motion/*.json`, and `library/assets/catalog.json`.
+4. Provider spec: `references/matrix-game-2.md` and `references/camera-and-continuity.md` (plus `provider_capabilities` JSON).
+5. On retry: previous failed `delta.json` (`failure_type`, `reason`, `evidence_frames`, `retry_hint`).
+
+## 2. Five Decisions to Make
+1. **Where (`frontier_id`)**: Choose the active reachable frontier checkpoint (single active frontier per round).
+2. **Interaction (`pre_interaction` & `anchor_policy`)**:
+   - Decide whether a runtime interaction (such as pressing `KeyE` on a closed gate) must execute inside the real game BEFORE video generation.
+   - If so, set `pre_interaction: {"entity": "<id>", "action": "KeyE"}` and `anchor_policy: "capture_after_interaction"`; otherwise use `"bootstrap_image"` (Round 0) or `"current_frontier"`.
+3. **Direction (`motion_template` & `reduce_rotation`)**:
+   - Choose strictly one semantic primitive from `library/motion/`: `advance`, `reveal-left`, `reveal-right`, `cross-threshold`.
+   - Use spatial views (`frontier_topdown/left/right.png`) to pick an unobstructed direction, NOT as direct inputs to Matrix-Game.
+   - Set `reduce_rotation: true` on retry if prior rollout warped or spun too fast.
+4. **Horizon (`generation`)**: Set bounded `{"provider": "matrix-game-2", "latent_frames": 15, "seed": <int>}` (`latent_frames` multiple of 3 in `6..18`; shorten to `12` only if fighting late-clip collapse).
+5. **Constraints (`preserve_landmarks` & `expected_novelty`)**: List concrete landmarks visible in the frontier that connect old and new geometry (`goal` & `preserve_landmarks` inform Analyzer/Builder, NOT Matrix-Game).
+
+## 3. Rules & Hard Boundaries
+- Never invent unsupported provider keys (NO `prompt`, `text_prompt`, or `extra_images` in `generation` for `matrix-game-2`).
+- Never author raw per-frame keyboard/mouse float arrays; `imagine compile-plan` compiles your selected primitive deterministically.
+- Never pre-design exact geometry hidden behind closed gates before Matrix-Game actually rolls out the opened view.
+- Never modify game source code or loop state files; emit only `ExplorationPlan` JSON (`v2v.exploration_plan.v1`).
+- On retry, read `failure_type` and `retry_hint` and adjust only the failing factor (e.g., switch to calmer template, set `reduce_rotation: true`, change `seed`, or verify `pre_interaction`).

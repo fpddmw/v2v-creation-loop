@@ -9,7 +9,8 @@
 - **`v2v/cli/` & `bin/v2v`** — Thin CLI adapter (`./bin/v2v <group> <cmd> ...` or `uv run python -m v2v ...`) emitting structured JSON to stdout.
 - **`v2v/providers/`** — Model Provider SDK (`WorldModelProvider`, `ImageGenProvider`, `Asset3DProvider`).
 - **`runtime/`** — Engine Runtime SDK (`runtime/threejs/` vendored Three.js + `render-kit` + `spatial.js` + `humanoid.js`, `runtime/godot/` reserved slot).
-- **`skills/`** — Static atomic Skills indexed by [skills/INDEX.md](skills/INDEX.md).
+- **`library/`** — Shared Art Bible Style Packs (`library/styles/`), semantic motion primitives (`library/motion/`), and curated CC0 asset catalog (`library/assets/`).
+- **`skills/`** — Symmetric Video Agent (`skills/video/`) & Coding Agent (`skills/core/`, `skills/engines/`) Skills indexed by [skills/INDEX.md](skills/INDEX.md).
 
 ## Skill-First Workflow Rule
 

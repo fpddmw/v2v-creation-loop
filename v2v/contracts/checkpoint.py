@@ -70,10 +70,57 @@ class RouteStep:
 
 
 @dataclass
+class InteractionCheck:
+    id: str
+    trigger: list[RouteStep]
+    settle_ms: int = 600
+    blocked_probe: list[RouteStep] | None = None
+    pass_probe: list[RouteStep] | None = None
+    required_key: str = "KeyE"
+    use_post_interaction_anchor: bool = True
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.id, str) or not self.id.strip():
+            raise ContractError("InteractionCheck.id must be a non-empty string")
+        if not isinstance(self.trigger, list) or not 1 <= len(self.trigger) <= 10:
+            raise ContractError("InteractionCheck.trigger must have 1 to 10 steps")
+        if type(self.settle_ms) is not int or not 0 <= self.settle_ms <= 5000:
+            raise ContractError("InteractionCheck.settle_ms must be an integer in [0, 5000]")
+        if self.required_key not in CONTROL_KEYS:
+            raise ContractError(f"InteractionCheck.required_key must be one of {sorted(CONTROL_KEYS)}")
+        for name in ("blocked_probe", "pass_probe"):
+            probe = getattr(self, name)
+            if probe is not None and (not isinstance(probe, list) or not 1 <= len(probe) <= 10):
+                raise ContractError(f"InteractionCheck.{name} must have 1 to 10 steps when present")
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> InteractionCheck:
+        if not isinstance(data, Mapping):
+            raise ContractError("InteractionCheck must be an object")
+
+        def parse_steps(items: Any, field_name: str) -> list[RouteStep]:
+            if not isinstance(items, Sequence) or isinstance(items, (str, bytes)):
+                raise ContractError(f"InteractionCheck.{field_name} must be an array")
+            return [RouteStep.from_dict(item) for item in items]
+
+        return cls(
+            id=str(data.get("id") or ""),
+            trigger=parse_steps(data.get("trigger"), "trigger"),
+            settle_ms=data.get("settle_ms", 600),  # type: ignore[arg-type]
+            blocked_probe=parse_steps(data["blocked_probe"], "blocked_probe") if data.get("blocked_probe") is not None else None,
+            pass_probe=parse_steps(data["pass_probe"], "pass_probe") if data.get("pass_probe") is not None else None,
+            required_key=str(data.get("required_key") or "KeyE"),
+            use_post_interaction_anchor=bool(data.get("use_post_interaction_anchor", True)),
+        )
+
+
+@dataclass
 class CreationRoutes:
     outbound: list[RouteStep]
     return_path: list[RouteStep]
     from_spawn: list[RouteStep] | None = None
+    interaction: InteractionCheck | None = None
+    playthrough: list[RouteStep] | None = None
 
     def __post_init__(self) -> None:
         for name, limit in (("outbound", 20), ("return_path", 20)):
@@ -81,8 +128,11 @@ class CreationRoutes:
             if not isinstance(steps, list) or not 1 <= len(steps) <= limit:
                 raise ContractError(f"CreationRoutes.{name} must have 1 to {limit} steps")
         if self.from_spawn is not None:
-            if not isinstance(self.from_spawn, list) or not 1 <= len(self.from_spawn) <= 60:
-                raise ContractError("CreationRoutes.from_spawn must have 1 to 60 steps when present")
+            if not isinstance(self.from_spawn, list) or not 1 <= len(self.from_spawn) <= 80:
+                raise ContractError("CreationRoutes.from_spawn must have 1 to 80 steps when present")
+        if self.playthrough is not None:
+            if not isinstance(self.playthrough, list) or not 1 <= len(self.playthrough) <= 120:
+                raise ContractError("CreationRoutes.playthrough must have 1 to 120 steps when present")
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> CreationRoutes:
@@ -97,6 +147,8 @@ class CreationRoutes:
             outbound=parse_list(data.get("outbound"), "outbound"),
             return_path=parse_list(data.get("return_path"), "return_path"),
             from_spawn=parse_list(data["from_spawn"], "from_spawn") if data.get("from_spawn") is not None else None,
+            interaction=InteractionCheck.from_dict(data["interaction"]) if data.get("interaction") is not None else None,
+            playthrough=parse_list(data["playthrough"], "playthrough") if data.get("playthrough") is not None else None,
         )
 
 

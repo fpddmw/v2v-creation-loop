@@ -1,0 +1,813 @@
+{
+  "schema_version": "v2v.asset_catalog.v1",
+  "packs": {
+    "kaykit-dungeon": {
+      "name": "KayKit - Dungeon Remastered 1.0",
+      "repo": "https://github.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0",
+      "commit": "b0ca9bd96a80",
+      "license": "CC0-1.0",
+      "default_cache_subdir": "kaykit-dungeon"
+    }
+  },
+  "assets": [
+    {
+      "id": "wall_solid",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall.gltf.glb",
+      "target_glb": "assets/kit/wall_solid.glb",
+      "bytes": 53132,
+      "sha256": "f2f343a7bdf2d45947e3f354494e16095a923485e05637e3804e3b81ce11d921",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "corridor",
+        "ancient-ruins"
+      ],
+      "use_for": "Primary modular stone corridor wall"
+    },
+    {
+      "id": "wall_arched",
+      "category": "arch",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_arched.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_arched.gltf.glb",
+      "target_glb": "assets/kit/wall_arched.glb",
+      "bytes": 69124,
+      "sha256": "916a7d81b8d6ebddb069440a0f9ecb14c9c2a1e5cd7769acf2218d630bd56cb8",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall_arched"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "arch",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Arched stone passageway and round-seam landmark"
+    },
+    {
+      "id": "wall_cracked",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_cracked.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_cracked.gltf.glb",
+      "target_glb": "assets/kit/wall_cracked.glb",
+      "bytes": 138396,
+      "sha256": "344fb9a709a51b7f04131fded75a5ad38e829d74fcf1784d848f3df0703f804c",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.2594
+      },
+      "nodes": [
+        "wall_cracked"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "ruin",
+        "ancient-ruins"
+      ],
+      "use_for": "Weathered cracked stone wall variant"
+    },
+    {
+      "id": "wall_broken",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_broken.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_broken.gltf.glb",
+      "target_glb": "assets/kit/wall_broken.glb",
+      "bytes": 69276,
+      "sha256": "ee7598ef2b88aaeb7b61e46d5f1da1a059de3860b080b38b7a507ca2f461302c",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall_broken"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "ruin",
+        "ancient-ruins"
+      ],
+      "use_for": "Ruined broken wall opening or frontier edge"
+    },
+    {
+      "id": "wall_corner",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_corner.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_corner.gltf.glb",
+      "target_glb": "assets/kit/wall_corner.glb",
+      "bytes": 49212,
+      "sha256": "3c8cbcbf3abf78c9dc49f440b152340ef681fee9cccf9ca6ed27b6670a34eb81",
+      "bounds_m": {
+        "width": 2.5,
+        "height": 4.0,
+        "depth": 2.5001
+      },
+      "nodes": [
+        "wall_corner"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "corner",
+        "ancient-ruins"
+      ],
+      "use_for": "L-shaped corner stone wall connector"
+    },
+    {
+      "id": "wall_tsplit",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_Tsplit.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_Tsplit.gltf.glb",
+      "target_glb": "assets/kit/wall_tsplit.glb",
+      "bytes": 60080,
+      "sha256": "a93b661ce2ebeff9aa349d727922cee2107c64b0ab69a02326ce1b5cb8e65d44",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 2.5001
+      },
+      "nodes": [
+        "wall_Tsplit"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "junction",
+        "ancient-ruins"
+      ],
+      "use_for": "T-junction stone wall divider"
+    },
+    {
+      "id": "wall_half",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_half.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_half.gltf.glb",
+      "target_glb": "assets/kit/wall_half.glb",
+      "bytes": 36840,
+      "sha256": "9e65c438f55d96cbcd554489bf2dec236feb575a8192c709d3bf6886599339a8",
+      "bounds_m": {
+        "width": 2.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall_half"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "low_wall",
+        "ancient-ruins"
+      ],
+      "use_for": "Half-width stone wall segment"
+    },
+    {
+      "id": "wall_pillar",
+      "category": "pillar",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_pillar.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_pillar.gltf.glb",
+      "target_glb": "assets/kit/wall_pillar.glb",
+      "bytes": 55156,
+      "sha256": "f85030386f9f183bbc03a0817a1967a40758f24828295ed2a1c88d4c004eb5eb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.5
+      },
+      "nodes": [
+        "wall_pillar"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "pillar",
+        "ancient-ruins"
+      ],
+      "use_for": "Integrated stone wall pilaster"
+    },
+    {
+      "id": "wall_archedwindow_open",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_archedwindow_open.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_archedwindow_open.gltf.glb",
+      "target_glb": "assets/kit/wall_archedwindow_open.glb",
+      "bytes": 58028,
+      "sha256": "8c75cb77edc51c94b91c5625828391fb56c70bf31e2235cf5abf718eae0d842a",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall_archedwindow_open"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "window",
+        "sightline",
+        "ancient-ruins"
+      ],
+      "use_for": "Open arched stone window for frontier sightlines"
+    },
+    {
+      "id": "wall_archedwindow_gated",
+      "category": "wall",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_archedwindow_gated.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_archedwindow_gated.gltf.glb",
+      "target_glb": "assets/kit/wall_archedwindow_gated.glb",
+      "bytes": 64752,
+      "sha256": "4edf28602a00b2666a9044322eeae170fe1dd606dfae7846ecda357f1b9eb266",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall_archedwindow_gated"
+      ],
+      "movable_nodes": [
+        "wall_archedwindow_gated"
+      ],
+      "tags": [
+        "wall",
+        "window",
+        "grate",
+        "ancient-ruins"
+      ],
+      "use_for": "Iron-barred arched window wall"
+    },
+    {
+      "id": "wall_gated",
+      "category": "gate",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_gated.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_gated.gltf.glb",
+      "target_glb": "assets/kit/wall_gated.glb",
+      "bytes": 46364,
+      "sha256": "68e766c2b4eb05c4bf2c0fcd908ea5dc5192dda56cfdd5d56b7cbf446063220c",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall_gated"
+      ],
+      "movable_nodes": [
+        "wall_gated"
+      ],
+      "tags": [
+        "gate",
+        "grate",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Barred stone archway gate"
+    },
+    {
+      "id": "wall_doorway",
+      "category": "gate",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_doorway.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_doorway.glb",
+      "target_glb": "assets/kit/wall_doorway.glb",
+      "bytes": 100596,
+      "sha256": "2be5369a2d1d1d8795150b2156d8343b3e37620d78de256cb03276c54ea70c97",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "nodes": [
+        "wall_doorway_door",
+        "wall_doorway"
+      ],
+      "movable_nodes": [
+        "wall_doorway_door",
+        "wall_doorway"
+      ],
+      "tags": [
+        "door",
+        "gate",
+        "interactive",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Interactive doorway with separate movable `wall_doorway_door` node"
+    },
+    {
+      "id": "wall_doorway_sides",
+      "category": "arch",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/wall_doorway_sides.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/wall_doorway_sides.gltf.glb",
+      "target_glb": "assets/kit/wall_doorway_sides.glb",
+      "bytes": 97364,
+      "sha256": "f4afefbedb7efc5bf5638a61b9ba1ed6be7badddf4f82603c81a7597f01e4a13",
+      "bounds_m": {
+        "width": 5.0,
+        "height": 4.0,
+        "depth": 4.0
+      },
+      "nodes": [
+        "wall_doorway_sides"
+      ],
+      "movable_nodes": [
+        "wall_doorway_sides"
+      ],
+      "tags": [
+        "arch",
+        "doorframe",
+        "ancient-ruins"
+      ],
+      "use_for": "Wide stone doorway frame without door leaf"
+    },
+    {
+      "id": "pillar",
+      "category": "pillar",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/pillar.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/pillar.gltf.glb",
+      "target_glb": "assets/kit/pillar.glb",
+      "bytes": 25552,
+      "sha256": "e31da496461921475384c62ce761cd23924892bd6f32aeea68bd913545caee33",
+      "bounds_m": {
+        "width": 1.5,
+        "height": 4.0,
+        "depth": 1.5
+      },
+      "nodes": [
+        "pillar"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "pillar",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Standalone square stone pillar"
+    },
+    {
+      "id": "pillar_decorated",
+      "category": "pillar",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/pillar_decorated.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/pillar_decorated.gltf.glb",
+      "target_glb": "assets/kit/pillar_decorated.glb",
+      "bytes": 62460,
+      "sha256": "eecf7d454a1b6767a113e2490cb1536134abea0b57329a50cf2250d3ed8e2f65",
+      "bounds_m": {
+        "width": 2.232,
+        "height": 4.0,
+        "depth": 1.7102
+      },
+      "nodes": [
+        "pillar_decorated"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "pillar",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Carved stone pillar landmark"
+    },
+    {
+      "id": "column",
+      "category": "pillar",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/column.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/column.gltf.glb",
+      "target_glb": "assets/kit/column.glb",
+      "bytes": 20260,
+      "sha256": "761adf0fcc1a86ab1c42740b7a8ad340d73982f94257e7892b2c7998f98c304e",
+      "bounds_m": {
+        "width": 0.7,
+        "height": 1.4,
+        "depth": 0.7
+      },
+      "nodes": [
+        "column"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "column",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Fluted stone temple column"
+    },
+    {
+      "id": "floor_tile_large",
+      "category": "floor",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_large.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_large.gltf.glb",
+      "target_glb": "assets/kit/floor_tile_large.glb",
+      "bytes": 28100,
+      "sha256": "5b6bbbc683f6729d094732056f157a928435de97ec3cf94c341c7465907fe17b",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 0.15,
+        "depth": 4.0
+      },
+      "nodes": [
+        "floor_tile_large"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "walkable",
+        "ancient-ruins"
+      ],
+      "use_for": "4x4m stone dungeon floor slab"
+    },
+    {
+      "id": "floor_tile_large_rocks",
+      "category": "floor",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_large_rocks.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_large_rocks.gltf.glb",
+      "target_glb": "assets/kit/floor_tile_large_rocks.glb",
+      "bytes": 38384,
+      "sha256": "fb06b1e9ca7a5d14f6757119490c4b3c077a30e31ef580da6925b6657f14c14d",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 0.6362,
+        "depth": 4.0
+      },
+      "nodes": [
+        "floor_tile_large_rocks"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "rubble",
+        "ancient-ruins"
+      ],
+      "use_for": "Stone slab floor with scattered pebbles"
+    },
+    {
+      "id": "floor_tile_small_broken",
+      "category": "floor",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_small_broken_A.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_small_broken_A.gltf.glb",
+      "target_glb": "assets/kit/floor_tile_small_broken.glb",
+      "bytes": 22132,
+      "sha256": "d1acc3407f941623b3b01ec9a1751c36a5ca82bb14721fc8f28e5559317edad4",
+      "bounds_m": {
+        "width": 2.0,
+        "height": 0.15,
+        "depth": 2.0
+      },
+      "nodes": [
+        "floor_tile_small_broken_A"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "broken",
+        "ancient-ruins"
+      ],
+      "use_for": "Broken stone floor transition tile"
+    },
+    {
+      "id": "floor_tile_big_grate",
+      "category": "floor",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_big_grate.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/floor_tile_big_grate.gltf.glb",
+      "target_glb": "assets/kit/floor_tile_big_grate.glb",
+      "bytes": 36296,
+      "sha256": "6c393b10cb00ad69177f58d1b30af05f3c7f350bc331508529ef6323ff9efae3",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 1.05,
+        "depth": 4.0
+      },
+      "nodes": [
+        "floor_tile_big_grate"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "grate",
+        "ancient-ruins"
+      ],
+      "use_for": "Stone floor tile with iron drainage grate"
+    },
+    {
+      "id": "floor_foundation",
+      "category": "floor",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/floor_foundation_allsides.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/floor_foundation_allsides.gltf.glb",
+      "target_glb": "assets/kit/floor_foundation.glb",
+      "bytes": 44944,
+      "sha256": "5b167b3f5fbc0d8a61c5681d028590e78f27f15ff3da3e171ba9c898ed051408",
+      "bounds_m": {
+        "width": 2.2,
+        "height": 2.0,
+        "depth": 2.2
+      },
+      "nodes": [
+        "floor_foundation_allsides"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "plinth",
+        "ancient-ruins"
+      ],
+      "use_for": "Raised stone dais / foundation platform"
+    },
+    {
+      "id": "stairs_wide",
+      "category": "stairs",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/stairs_wide.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/stairs_wide.gltf.glb",
+      "target_glb": "assets/kit/stairs_wide.glb",
+      "bytes": 43372,
+      "sha256": "f3301f11a6bb6d9e64fbe625fbc2f0b61ba4f7e1de1ceba348d53c93325d4754",
+      "bounds_m": {
+        "width": 7.0,
+        "height": 5.1,
+        "depth": 4.0
+      },
+      "nodes": [
+        "stairs_wide"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "stairs",
+        "elevation",
+        "ancient-ruins"
+      ],
+      "use_for": "Wide stone staircase between elevation levels"
+    },
+    {
+      "id": "torch_lit",
+      "category": "lighting",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/torch_lit.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/torch_lit.gltf.glb",
+      "target_glb": "assets/kit/torch_lit.glb",
+      "bytes": 31244,
+      "sha256": "45fcfeb3b129722019d42aef0acae8f6c5f8f6dbdf5d3346ceea1f084b69b396",
+      "bounds_m": {
+        "width": 0.5503,
+        "height": 1.1258,
+        "depth": 0.5503
+      },
+      "nodes": [
+        "torch_lit"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "torch",
+        "fire",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Lit floor/pedestal torch with warm accent flame"
+    },
+    {
+      "id": "torch_mounted",
+      "category": "lighting",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/torch_mounted.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/torch_mounted.gltf.glb",
+      "target_glb": "assets/kit/torch_mounted.glb",
+      "bytes": 33220,
+      "sha256": "a617c159e02932db48ca81ec46f1f100acc8904fb6ece43e919d2f93c13950e9",
+      "bounds_m": {
+        "width": 0.5503,
+        "height": 1.0625,
+        "depth": 0.6158
+      },
+      "nodes": [
+        "torch_mounted"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "torch",
+        "wall_light",
+        "ancient-ruins"
+      ],
+      "use_for": "Wall-mounted iron sconce torch"
+    },
+    {
+      "id": "rubble_large",
+      "category": "prop",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/rubble_large.gltf.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/rubble_large.gltf.glb",
+      "target_glb": "assets/kit/rubble_large.glb",
+      "bytes": 60196,
+      "sha256": "0292da1b5788a5a52b616d5d27d3270c676a5fbf9e921b6dd3dc30364d355b54",
+      "bounds_m": {
+        "width": 8.1293,
+        "height": 3.4961,
+        "depth": 3.1831
+      },
+      "nodes": [
+        "rubble_large"
+      ],
+      "movable_nodes": [],
+      "tags": [
+        "rubble",
+        "ruin",
+        "ancient-ruins"
+      ],
+      "use_for": "Fallen carved stone rubble cluster"
+    },
+    {
+      "id": "chest",
+      "category": "prop",
+      "pack": "kaykit-dungeon",
+      "license": "CC0-1.0",
+      "styles": [
+        "ancient-ruins"
+      ],
+      "source_commit": "b0ca9bd96a80",
+      "source_path": "addons/kaykit_dungeon_remastered/Assets/gltf/chest.glb",
+      "url": "https://raw.githubusercontent.com/KayKit-Game-Assets/KayKit-Dungeon-Remastered-1.0/b0ca9bd96a80/addons/kaykit_dungeon_remastered/Assets/gltf/chest.glb",
+      "target_glb": "assets/kit/chest.glb",
+      "bytes": 81412,
+      "sha256": "f72fd2201cd42ad399928a0b7bcc34d5b0e6d0624aeaf824fef81852109955f8",
+      "bounds_m": {
+        "width": 1.7,
+        "height": 1.3,
+        "depth": 1.4458
+      },
+      "nodes": [
+        "chest_lid",
+        "chest"
+      ],
+      "movable_nodes": [
+        "chest_lid"
+      ],
+      "tags": [
+        "chest",
+        "landmark",
+        "ancient-ruins"
+      ],
+      "use_for": "Bound wooden treasure chest landmark prop"
+    }
+  ]
+}

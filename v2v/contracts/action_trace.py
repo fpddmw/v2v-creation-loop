@@ -10,8 +10,11 @@ import shutil
 from typing import Any, ClassVar, Mapping
 
 from .base import ContractError, ContractModel, atomic_write_json, read_json, utc_now_iso
+from .checkpoint import CONTROL_KEYS
 
 SESSION_SCHEMA = "gamegym.browser.session.v1"
+ANCHOR_POLICIES = ("bootstrap_image", "current_frontier", "capture_after_interaction")
+MOTION_PRIMITIVES = ("advance", "reveal-left", "reveal-right", "cross-threshold")
 MOVEMENT_KEYS = {
     "idle": (0, 0, 0, 0),
     "forward": (1, 0, 0, 0),
@@ -209,4 +212,87 @@ class ActionTrace(ContractModel):
             width=int(viewport.get("width") or video.get("width") or 640),
             height=int(viewport.get("height") or video.get("height") or 352),
             audio=bool(video.get("audio") or False),
+        )
+
+
+@dataclass
+class ExplorationPlan(ContractModel):
+    """Structured Video Director plan compiled deterministically to `ActionSchedule`."""
+
+    SCHEMA_VERSION: ClassVar[str] = "v2v.exploration_plan.v1"
+
+    round_id: int
+    goal: str
+    frontier_id: str
+    motion_template: str
+    anchor_policy: str = "current_frontier"
+    pre_interaction: dict[str, Any] | None = None
+    reduce_rotation: bool = False
+    preserve_landmarks: list[str] = field(default_factory=list)
+    expected_novelty: str = "one_connected_space"
+    generation: dict[str, Any] = field(
+        default_factory=lambda: {"provider": "matrix-game-2", "latent_frames": 15, "seed": 42}
+    )
+    schema_version: str = SCHEMA_VERSION
+
+    def __post_init__(self) -> None:
+        self.validate_schema()
+        if type(self.round_id) is not int or self.round_id < 0:
+            raise ContractError("ExplorationPlan.round_id must be a non-negative integer")
+        if not isinstance(self.goal, str) or not self.goal.strip():
+            raise ContractError("ExplorationPlan.goal must be a non-empty string")
+        if not isinstance(self.frontier_id, str) or not self.frontier_id.strip():
+            raise ContractError("ExplorationPlan.frontier_id must be a non-empty string")
+        if self.motion_template not in MOTION_PRIMITIVES:
+            raise ContractError(f"ExplorationPlan.motion_template must be one of {MOTION_PRIMITIVES}")
+        if self.anchor_policy not in ANCHOR_POLICIES:
+            raise ContractError(f"ExplorationPlan.anchor_policy must be one of {ANCHOR_POLICIES}")
+        if self.anchor_policy == "capture_after_interaction" and self.pre_interaction is None:
+            raise ContractError("ExplorationPlan.pre_interaction is required when anchor_policy is 'capture_after_interaction'")
+        if self.pre_interaction is not None:
+            if not isinstance(self.pre_interaction, Mapping):
+                raise ContractError("ExplorationPlan.pre_interaction must be an object")
+            entity = str(self.pre_interaction.get("entity") or "").strip()
+            action = str(self.pre_interaction.get("action") or "").strip()
+            if not entity:
+                raise ContractError("ExplorationPlan.pre_interaction.entity must be a non-empty string")
+            if action not in CONTROL_KEYS:
+                raise ContractError(f"ExplorationPlan.pre_interaction.action must be one of {sorted(CONTROL_KEYS)}")
+
+        if not isinstance(self.generation, Mapping):
+            raise ContractError("ExplorationPlan.generation must be an object")
+        provider = str(self.generation.get("provider") or "matrix-game-2")
+        if provider != "matrix-game-2":
+            raise ContractError(f"Unsupported generation.provider {provider!r} (only 'matrix-game-2' supported)")
+        allowed_keys = {"provider", "latent_frames", "seed"}
+        extra_keys = set(self.generation.keys()) - allowed_keys
+        if extra_keys:
+            raise ContractError(
+                f"Matrix-Game does not accept extra conditioning keys: {sorted(extra_keys)}"
+            )
+        latent_frames = self.generation.get("latent_frames", 15)
+        if type(latent_frames) is not int or not 6 <= latent_frames <= 18 or latent_frames % 3 != 0:
+            raise ContractError("generation.latent_frames must be an integer multiple of 3 in [6, 18]")
+        seed = self.generation.get("seed", 42)
+        if type(seed) is not int:
+            raise ContractError("generation.seed must be an integer")
+        self.generation = {"provider": provider, "latent_frames": latent_frames, "seed": seed}
+
+    @classmethod
+    def from_dict(cls, data: Mapping[str, Any]) -> ExplorationPlan:
+        cls.check_schema(data)
+        pre_raw = data.get("pre_interaction")
+        gen_raw = data.get("generation")
+        return cls(
+            round_id=data.get("round_id"),  # type: ignore[arg-type]
+            goal=str(data.get("goal") or ""),
+            frontier_id=str(data.get("frontier_id") or ""),
+            motion_template=str(data.get("motion_template") or ""),
+            anchor_policy=str(data.get("anchor_policy") or "current_frontier"),
+            pre_interaction=dict(pre_raw) if pre_raw is not None else None,  # type: ignore[arg-type]
+            reduce_rotation=bool(data.get("reduce_rotation", False)),
+            preserve_landmarks=[str(x) for x in data.get("preserve_landmarks") or []],
+            expected_novelty=str(data.get("expected_novelty") or "one_connected_space"),
+            generation=dict(gen_raw) if gen_raw is not None else {"provider": "matrix-game-2", "latent_frames": 15, "seed": 42},  # type: ignore[arg-type]
+            schema_version=str(data["schema_version"]),
         )

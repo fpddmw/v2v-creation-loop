@@ -13,7 +13,7 @@ import shutil
 import ssl
 import subprocess
 import urllib.request
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
 from v2v.contracts import ActionTrace, atomic_write_json, read_json
 from v2v.internal.ffmpeg import clip_info
@@ -29,7 +29,9 @@ from v2v.internal.key_events import (
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RUNTIME_ROOT = REPO_ROOT / "runtime"
+LIBRARY_ROOT = REPO_ROOT / "library"
 DEFAULT_PBR_CACHE = REPO_ROOT / "runs" / "asset-library" / "pbr-library"
+DEFAULT_KIT_CACHE = REPO_ROOT / "runs" / "asset-library" / "kits"
 STARTER_HTML = "<!doctype html><html><body><canvas></canvas></body></html>\n"
 GENERATED_EXCLUDES = (
     "creation_routes.json",
@@ -52,6 +54,8 @@ class WorkspaceReport:
     materials: list[str] = field(default_factory=list)
     environments: list[str] = field(default_factory=list)
     missing: list[str] = field(default_factory=list)
+    style_pack: str | None = None
+    kit_assets: list[str] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
@@ -64,6 +68,7 @@ class WorkspaceReport:
             "materials": self.materials,
             "environments": self.environments,
             "missing_count": len(self.missing),
+            **({"style_pack": self.style_pack, "kit_assets": self.kit_assets} if self.style_pack else {}),
             "notes": self.notes,
         }
 
@@ -71,6 +76,42 @@ class WorkspaceReport:
 def cache_root() -> Path:
     override = os.environ.get("V2V_PBR_CACHE") or os.environ.get("GAMEDEVBENCH_PBR_CACHE")
     return Path(override).expanduser() if override else DEFAULT_PBR_CACHE
+
+
+def kit_cache_root() -> Path:
+    override = os.environ.get("V2V_KIT_CACHE")
+    return Path(override).expanduser() if override else DEFAULT_KIT_CACHE
+
+
+def load_style_pack(style: str) -> dict[str, Any]:
+    """Load shared Style Pack metadata (`STYLE.md`, `prompt.json`, `render-preset.json`) and curated assets."""
+    sdir = LIBRARY_ROOT / "styles" / style
+    if not sdir.is_dir():
+        raise ValueError(f"Unknown style pack {style!r}: expected {sdir}")
+    style_md = sdir / "STYLE.md"
+    prompt_file = sdir / "prompt.json"
+    preset_file = sdir / "render-preset.json"
+    for req in (style_md, prompt_file, preset_file):
+        if not req.is_file():
+            raise FileNotFoundError(f"Style pack {style!r} missing {req.name}")
+    catalog_path = LIBRARY_ROOT / "assets" / "catalog.json"
+    catalog = read_json(catalog_path) if catalog_path.is_file() else {"assets": []}
+    assets = [
+        dict(entry)
+        for entry in catalog.get("assets") or []
+        if style in (entry.get("styles") or [])
+    ]
+    refs_dir = sdir / "references"
+    references = sorted(str(p) for p in refs_dir.glob("*") if p.is_file()) if refs_dir.is_dir() else []
+    return {
+        "style_id": style,
+        "style_dir": str(sdir),
+        "style_md_path": str(style_md),
+        "prompt": read_json(prompt_file),
+        "render_preset": read_json(preset_file),
+        "references": references,
+        "assets": assets,
+    }
 
 
 def _three_library_path() -> Path:
@@ -133,6 +174,48 @@ def fetch_pbr(cache: Path | str | None = None, *, download: Callable[[str], byte
     return {"fetched": fetched, "failed": failed}
 
 
+def fetch_kit(
+    pack: str = "kaykit-dungeon",
+    *,
+    cache: Path | str | None = None,
+    asset_ids: Sequence[str] | None = None,
+    download: Callable[[str], bytes] = _download,
+) -> dict[str, Any]:
+    """Fetch pinned CC0 3D kit GLBs into local cache when missing or hash-mismatched."""
+    catalog_path = LIBRARY_ROOT / "assets" / "catalog.json"
+    if not catalog_path.is_file():
+        raise FileNotFoundError(f"Missing asset catalog: {catalog_path}")
+    catalog = read_json(catalog_path)
+    wanted = set(asset_ids) if asset_ids is not None else None
+    root = (Path(cache).expanduser() if cache else kit_cache_root()) / pack
+    root.mkdir(parents=True, exist_ok=True)
+    fetched: list[str] = []
+    cached: list[str] = []
+    failed: list[str] = []
+    for entry in catalog.get("assets") or []:
+        if entry.get("pack") != pack:
+            continue
+        aid = str(entry["id"])
+        if wanted is not None and aid not in wanted:
+            continue
+        target = root / f"{aid}.glb"
+        expected_sha = str(entry.get("sha256") or "")
+        if target.is_file() and target.stat().st_size > 0 and (not expected_sha or _sha256_bytes(target) == expected_sha):
+            cached.append(aid)
+            continue
+        try:
+            data = download(str(entry["url"]))
+        except OSError as exc:
+            failed.append(f"{aid}: {exc}")
+            continue
+        if expected_sha and hashlib.sha256(data).hexdigest() != expected_sha:
+            failed.append(f"{aid}: checksum mismatch")
+            continue
+        target.write_bytes(data)
+        fetched.append(aid)
+    return {"pack": pack, "cache_dir": str(root), "fetched": fetched, "cached": cached, "failed": failed}
+
+
 def _three_revision(path: Path) -> str:
     try:
         match = _REVISION.search(path.read_text(encoding="utf-8", errors="replace"))
@@ -148,6 +231,8 @@ def init(
     from_game: Path | str | None = None,
     pbr_cache: Path | str | None = None,
     allow_fetch: bool = False,
+    style: str | None = None,
+    kit_cache: Path | str | None = None,
 ) -> WorkspaceReport:
     """Initialize or inherit a standalone playable workspace and install its Engine Runtime SDK."""
     if engine != "threejs":
@@ -259,6 +344,51 @@ def init(
             "environments": environments,
         },
     )
+
+    installed_kit_assets: list[str] = []
+    if style is not None:
+        pack_info = load_style_pack(style)
+        preset = pack_info["render_preset"]
+        look_target = target / "look.json"
+        if not look_target.is_file() and isinstance(preset.get("look"), Mapping):
+            atomic_write_json(look_target, preset["look"])
+        kit_pack_name = str(preset.get("kit_pack") or "")
+        if kit_pack_name:
+            if allow_fetch:
+                fetch_kit(kit_pack_name, cache=kit_cache)
+            kit_root = (Path(kit_cache).expanduser() if kit_cache else kit_cache_root()) / kit_pack_name
+            kit_dst = assets_dir / "kit"
+            kit_dst.mkdir(parents=True, exist_ok=True)
+            catalog_items = []
+            for entry in pack_info["assets"]:
+                if entry.get("pack") != kit_pack_name:
+                    continue
+                aid = str(entry["id"])
+                src_glb = kit_root / f"{aid}.glb"
+                dst_glb = kit_dst / f"{aid}.glb"
+                expected_sha = str(entry.get("sha256") or "")
+                if src_glb.is_file() and src_glb.stat().st_size > 0 and (
+                    not expected_sha or _sha256_bytes(src_glb) == expected_sha
+                ):
+                    shutil.copy2(src_glb, dst_glb)
+                    installed_kit_assets.append(aid)
+                    catalog_items.append(
+                        {
+                            "id": aid,
+                            "category": entry.get("category"),
+                            "path": f"./assets/kit/{aid}.glb",
+                            "bounds_m": entry.get("bounds_m"),
+                            "movable_nodes": entry.get("movable_nodes", []),
+                            "tags": entry.get("tags", []),
+                        }
+                    )
+            atomic_write_json(
+                kit_dst / "catalog.json",
+                {"schema_version": "v2v.workspace_kit.v1", "style": style, "pack": kit_pack_name, "assets": catalog_items},
+            )
+            if not installed_kit_assets:
+                notes.append(f"Style pack {style!r} cached GLBs not found in {kit_root}")
+
     return WorkspaceReport(
         game_dir=target,
         engine=engine,
@@ -268,6 +398,8 @@ def init(
         materials=sorted(set(materials) & library["materials"].keys()),
         environments=sorted(set(environments) & library["environments"].keys()),
         missing=missing,
+        style_pack=style,
+        kit_assets=sorted(installed_kit_assets),
         notes=notes,
     )
 

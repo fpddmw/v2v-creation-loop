@@ -32,6 +32,7 @@ def register(parser: argparse.ArgumentParser) -> None:
 
     p_anc = sub.add_parser("anchor", help="Generate or crop a 640x352 Matrix-Game anchor image")
     p_anc.add_argument("--prompt", default="")
+    p_anc.add_argument("--brief", type=Path, default=None, help="Optional brief.json (WorldIntent) to generate from")
     p_anc.add_argument("--out", type=Path, required=True)
     p_anc.add_argument("--model", default="gpt-image-1.5")
     p_anc.add_argument("--base-url", default=None)
@@ -43,8 +44,26 @@ def register(parser: argparse.ArgumentParser) -> None:
             "provider": r.provider,
             "model": r.model,
             "anchor_sha256": r.anchor_sha256,
-        })(imagine.anchor(a.prompt, a.out, model=a.model, base_url=a.base_url, source_image=a.source_image))
+        })(
+            imagine.anchor_from_brief(a.brief, a.out, model=a.model, base_url=a.base_url, source_image=a.source_image)
+            if a.brief is not None
+            else imagine.anchor(a.prompt, a.out, model=a.model, base_url=a.base_url, source_image=a.source_image)
+        )
     )
+
+    p_cap = sub.add_parser("capabilities", help="Inspect supported world-model provider capabilities")
+    p_cap.add_argument("--provider", default="matrix-game-2")
+    p_cap.set_defaults(handler=lambda a: imagine.provider_capabilities(a.provider))
+
+    p_vplan = sub.add_parser("validate-plan", help="Validate an ExplorationPlan against provider & primitive limits")
+    p_vplan.add_argument("--plan", type=Path, required=True)
+    p_vplan.set_defaults(handler=lambda a: imagine.validate_plan(a.plan))
+
+    p_cplan = sub.add_parser("compile-plan", help="Compile an ExplorationPlan into an ActionSchedule")
+    p_cplan.add_argument("--plan", type=Path, required=True)
+    p_cplan.add_argument("--out", type=Path, required=True)
+    p_cplan.add_argument("--retry", type=int, default=0)
+    p_cplan.set_defaults(handler=lambda a: imagine.compile_from_plan(a.plan, retry=a.retry, out_path=a.out))
 
     p_roll = sub.add_parser("rollout", help="Run Matrix-Game (local or SSH) or fixture video rollout")
     p_roll.add_argument("--anchor", type=Path, required=True)

@@ -1,0 +1,19 @@
+{
+  "schema_version": "v2v.motion_primitive.v1",
+  "id": "reveal-left",
+  "intent": "Advance forward while smoothly panning left to uncover an adjoining chamber, wing, or side doorway.",
+  "use_when": [
+    "Frontier opens or branches toward the left in frontier_topdown.png / frontier_left.png",
+    "Prior straight advance showed an unrevealed left alcove"
+  ],
+  "recommended_latent_frames": 15,
+  "segments": [
+    {"movement": "forward", "yaw": "still", "pitch": "still", "weight": 2},
+    {"movement": "forward", "yaw": "gentle_left", "pitch": "still", "weight": 2},
+    {"movement": "idle", "yaw": "gentle_left", "pitch": "still", "weight": 1}
+  ],
+  "reduced_rotation_segments": [
+    {"movement": "forward", "yaw": "still", "pitch": "still", "weight": 3},
+    {"movement": "forward", "yaw": "gentle_left", "pitch": "still", "weight": 1}
+  ]
+}

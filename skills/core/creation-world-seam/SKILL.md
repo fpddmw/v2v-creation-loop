@@ -21,5 +21,7 @@ Every creation round extends one cumulative playable game (`game_dir`).
    - `outbound`: 1–20 steps (`{"keys": ["KeyW"], "ms": 500, "dx": 0, "dy": 0}`).
      - Starts at the current round's checkpoint, walks at least **1.0 m** through the newly built area, and stops at an unobstructed frontier facing unexplored space with **at least 1 visible `tagObject` landmark** in frame (this camera view becomes the next round's `anchor.png`).
    - `return_path`: 1–20 steps returning within **2.0 m** of the outbound start under normal collision (after `verify seam` rotates the camera -180 px horizontally to face back).
-   - `from_spawn` *(recommended on `round_id > 0`)*: up to 60 steps walking continuously from normal root spawn to the new frontier.
+   - `from_spawn` *(recommended on `round_id > 0`)*: up to 80 steps walking continuously from normal root spawn to the new frontier.
+   - `interaction` *(required on interactive gate rounds)*: object specifying `id`, `required_key` (`"KeyE"`), `blocked_probe` (steps checking passage is blocked before `KeyE`), `trigger` (steps pressing `KeyE`), `settle_ms` (`0..5000`), `pass_probe` (steps advancing through the opened gate after `KeyE`), and `use_post_interaction_anchor: true` so post-open rendered captures can feed the next round's exploration.
+   - `playthrough` *(recommended on final round)*: up to 120 steps walking from root spawn through every area, triggering interactive gates with `KeyE`, and returning toward spawn for delivery MP4 capture.
    - Allowed keys: `KeyW`, `KeyA`, `KeyS`, `KeyD`, `Space`, `ShiftLeft`, `KeyE`, `KeyF`. `ms` in `20..2500`, integer `dx`/`dy` in `-2000..2000`.

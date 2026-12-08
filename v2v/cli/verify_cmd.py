@@ -30,6 +30,18 @@ def _run_seam(args: argparse.Namespace) -> Any:
         historical=hist,
         historical_routes=hist_routes,
         out_dir=args.out,
+        require_interaction=args.require_interaction,
+    )
+
+
+def _run_capture_anchor(args: argparse.Namespace) -> Any:
+    interaction = json.loads(args.interaction_json.read_text(encoding="utf-8")) if args.interaction_json else None
+    return verify.capture_interaction_anchor(
+        args.game,
+        args.checkpoint,
+        args.out,
+        routes_path=args.routes,
+        interaction=interaction,
     )
 
 
@@ -95,4 +107,19 @@ def register(parser: argparse.ArgumentParser) -> None:
     p_seam.add_argument("--out", type=Path, required=True)
     p_seam.add_argument("--routes", type=Path, default=None)
     p_seam.add_argument("--historical-json", type=Path, default=None)
+    p_seam.add_argument("--require-interaction", action="store_true")
     p_seam.set_defaults(handler=_run_seam)
+
+    p_cap = sub.add_parser("capture-anchor", help="Execute KeyE interaction in-game and capture post-open anchor & views")
+    p_cap.add_argument("--game", type=Path, required=True)
+    p_cap.add_argument("--checkpoint", required=True)
+    p_cap.add_argument("--out", type=Path, required=True)
+    p_cap.add_argument("--routes", type=Path, default=None)
+    p_cap.add_argument("--interaction-json", type=Path, default=None)
+    p_cap.set_defaults(handler=_run_capture_anchor)
+
+    p_play = sub.add_parser("playthrough", help="Record continuous real-player playthrough video from root spawn")
+    p_play.add_argument("--game", type=Path, required=True)
+    p_play.add_argument("--out", type=Path, required=True)
+    p_play.add_argument("--routes", type=Path, default=None)
+    p_play.set_defaults(handler=lambda a: verify.record_playthrough(a.game, a.out, routes_path=a.routes))

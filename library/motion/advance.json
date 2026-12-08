@@ -1,0 +1,17 @@
+{
+  "schema_version": "v2v.motion_primitive.v1",
+  "id": "advance",
+  "intent": "Steady first-person forward exploration along a corridor, path, or open threshold while keeping horizon level.",
+  "use_when": [
+    "Round 0 cold start moving through an opening corridor or archway",
+    "Straightforward depth expansion where sightlines lead forward"
+  ],
+  "recommended_latent_frames": 15,
+  "segments": [
+    {"movement": "forward", "yaw": "still", "pitch": "still", "weight": 4},
+    {"movement": "forward", "yaw": "gentle_right", "pitch": "still", "weight": 1}
+  ],
+  "reduced_rotation_segments": [
+    {"movement": "forward", "yaw": "still", "pitch": "still", "weight": 4}
+  ]
+}

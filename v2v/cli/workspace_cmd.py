@@ -30,16 +30,34 @@ def register(parser: argparse.ArgumentParser) -> None:
     p_init.add_argument("--engine", default="threejs")
     p_init.add_argument("--from", dest="from_game", type=Path, default=None)
     p_init.add_argument("--pbr-cache", type=Path, default=None)
+    p_init.add_argument("--kit-cache", type=Path, default=None)
+    p_init.add_argument("--style", default=None, help="Shared Style Pack id (e.g., ancient-ruins)")
     p_init.add_argument("--allow-fetch", action="store_true")
     p_init.set_defaults(
         handler=lambda a: workspace.init(
-            a.out, engine=a.engine, from_game=a.from_game, pbr_cache=a.pbr_cache, allow_fetch=a.allow_fetch
+            a.out,
+            engine=a.engine,
+            from_game=a.from_game,
+            pbr_cache=a.pbr_cache,
+            allow_fetch=a.allow_fetch,
+            style=a.style,
+            kit_cache=a.kit_cache,
         )
     )
 
     p_fetch = sub.add_parser("fetch-pbr", help="Fetch pinned CC0 PBR assets into local cache")
     p_fetch.add_argument("--cache", type=Path, default=None)
     p_fetch.set_defaults(handler=lambda a: workspace.fetch_pbr(a.cache))
+
+    p_fkit = sub.add_parser("fetch-kit", help="Fetch curated CC0 3D kit GLBs into local cache")
+    p_fkit.add_argument("--pack", default="kaykit-dungeon")
+    p_fkit.add_argument("--cache", type=Path, default=None)
+    p_fkit.add_argument("--asset-ids", nargs="+", default=None)
+    p_fkit.set_defaults(handler=lambda a: workspace.fetch_kit(a.pack, cache=a.cache, asset_ids=a.asset_ids))
+
+    p_style = sub.add_parser("style-info", help="Inspect shared Style Pack metadata and asset catalog")
+    p_style.add_argument("--style", default="ancient-ruins")
+    p_style.set_defaults(handler=lambda a: workspace.load_style_pack(a.style))
 
     p_trace = sub.add_parser("compile-trace", help="Compile actions.json + video/motion into GameGym replay session")
     p_trace.add_argument("--actions", type=Path, required=True)

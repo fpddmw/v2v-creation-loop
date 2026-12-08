@@ -7,7 +7,7 @@ from typing import Any, ClassVar, Mapping
 
 from .base import ContractError, ContractModel
 
-VALID_PHASES = ("imagine", "analyze", "build", "verify")
+VALID_PHASES = ("bootstrap", "plan", "imagine", "analyze", "build", "verify")
 
 
 @dataclass

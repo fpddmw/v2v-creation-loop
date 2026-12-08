@@ -1,0 +1,17 @@
+{
+  "schema_version": "v2v.motion_primitive.v1",
+  "id": "cross-threshold",
+  "intent": "Walk cleanly through a newly opened gate, doorway, or barrier into previously occluded space.",
+  "use_when": [
+    "Immediately after capture_after_interaction opens a blocking door/gate (e.g., KeyE)",
+    "Transitioning from an enclosed corridor threshold into a new exterior/interior space"
+  ],
+  "recommended_latent_frames": 15,
+  "segments": [
+    {"movement": "forward", "yaw": "still", "pitch": "still", "weight": 4},
+    {"movement": "forward", "yaw": "gentle_right", "pitch": "still", "weight": 1}
+  ],
+  "reduced_rotation_segments": [
+    {"movement": "forward", "yaw": "still", "pitch": "still", "weight": 5}
+  ]
+}

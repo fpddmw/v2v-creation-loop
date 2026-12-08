@@ -8,7 +8,7 @@ import re
 import subprocess
 from typing import Any, Sequence
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageStat
 
 from v2v.contracts import Observation, SampleFrame, VideoMeta, atomic_write_json
 from v2v.internal import motion_track as _motion_track, spatial_measure as _spatial_measure
@@ -389,3 +389,79 @@ def observe(
     )
     obs.save(out / "observation.json")
     return obs
+
+
+def check_sanity(observation: Observation | Path | str, *, out_path: Path | str | None = None) -> dict[str, Any]:
+    """Run deterministic R2V video decode, pixel variance, and static-camera flicker diagnostics."""
+    import numpy as np
+
+    obs = observation if isinstance(observation, Observation) else Observation.load(observation)
+    issues: list[str] = []
+    vmeta = obs.video
+    if vmeta.width < 320 or vmeta.height < 180:
+        issues.append(f"video resolution too low ({vmeta.width}x{vmeta.height})")
+    if vmeta.duration_seconds < 1.0:
+        issues.append(f"video too short ({vmeta.duration_seconds:.2f}s < 1.0s)")
+    if len(obs.frames) < 3:
+        issues.append(f"too few sampled frames ({len(obs.frames)} < 3)")
+
+    frame_stds: list[float] = []
+    first_arr = None
+    last_arr = None
+    for idx, frame in enumerate(obs.frames):
+        fpath = Path(frame.path)
+        if not fpath.is_file():
+            issues.append(f"missing sampled frame {fpath.name}")
+            continue
+        with Image.open(fpath) as img:
+            rgb = img.convert("RGB")
+            stat = ImageStat.Stat(rgb)
+            frame_stds.append(float(sum(stat.stddev) / 3.0))
+            if idx == 0:
+                first_arr = np.asarray(rgb, dtype=np.float32)
+            last_arr = np.asarray(rgb, dtype=np.float32)
+
+    mean_std = round(sum(frame_stds) / len(frame_stds), 2) if frame_stds else 0.0
+    if frame_stds and mean_std < 6.0:
+        issues.append(f"frames appear flat or collapsed (mean RGB std={mean_std:.2f} < 6.0)")
+
+    first_last_diff = 0.0
+    if first_arr is not None and last_arr is not None and first_arr.shape == last_arr.shape:
+        first_last_diff = round(float(np.mean(np.abs(last_arr - first_arr))), 2)
+
+    motion_summary = (obs.motion or {}).get("summary") or {}
+    yaw_total = abs(float(motion_summary.get("yaw_total_deg") or 0.0))
+    pitch_total = abs(float(motion_summary.get("pitch_total_deg") or 0.0))
+
+    rows = (obs.motion_track or {}).get("rows") or []
+    energy_vals = [float(r.get("energy") or 0.0) for r in rows]
+    expand_vals = [abs(float(r.get("expand") or 0.0)) for r in rows]
+    pan_vals = [abs(float(r.get("pan") or 0.0)) for r in rows]
+    mean_energy = round(sum(energy_vals) / len(energy_vals), 4) if energy_vals else 0.0
+    mean_expand = round(sum(expand_vals) / len(expand_vals), 4) if expand_vals else 0.0
+    mean_pan = round(sum(pan_vals) / len(pan_vals), 4) if pan_vals else 0.0
+    cuts = len((obs.motion_track or {}).get("cuts") or [])
+
+    static_camera_warning = bool(
+        yaw_total < 2.0 and pitch_total < 2.0 and mean_expand < 0.03 and mean_pan < 0.03 and mean_energy > 0.05
+    )
+
+    payload = {
+        "schema_version": "v2v.vision_sanity.v1",
+        "ok": len(issues) == 0,
+        "issues": issues,
+        "diagnostics": {
+            "mean_frame_std": mean_std,
+            "first_last_diff": first_last_diff,
+            "yaw_total_deg": round(yaw_total, 2),
+            "pitch_total_deg": round(pitch_total, 2),
+            "mean_energy": mean_energy,
+            "mean_expand": mean_expand,
+            "mean_pan": mean_pan,
+            "cuts": cuts,
+            "static_camera_warning": static_camera_warning,
+        },
+    }
+    if out_path is not None:
+        atomic_write_json(Path(out_path), payload)
+    return payload

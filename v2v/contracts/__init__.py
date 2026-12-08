@@ -3,10 +3,20 @@
 from pathlib import Path
 from typing import Any
 
-from .action_trace import MOVEMENT_KEYS, PITCH_RATES, YAW_RATES, ActionSchedule, ActionSegment, ActionTrace
+from .action_trace import (
+    ANCHOR_POLICIES,
+    MOTION_PRIMITIVES,
+    MOVEMENT_KEYS,
+    PITCH_RATES,
+    YAW_RATES,
+    ActionSchedule,
+    ActionSegment,
+    ActionTrace,
+    ExplorationPlan,
+)
 from .base import ContractError, ContractModel, atomic_write_json, read_json, sha256_file
-from .checkpoint import CONTROL_KEYS, CameraPose, Checkpoint, CreationRoutes, RouteStep
-from .observation import CreationDelta, Observation, SampleFrame, VideoMeta
+from .checkpoint import CONTROL_KEYS, CameraPose, Checkpoint, CreationRoutes, InteractionCheck, RouteStep
+from .observation import FAILURE_TYPES, VERDICT_VALUES, CreationDelta, Observation, SampleFrame, VideoMeta
 from .task import VALID_PHASES, Task
 from .verification import VERIFICATION_KINDS, VerificationIssue, VerificationResult
 from .world_state import PlaceRecord, WorldIntent, WorldState
@@ -16,6 +26,7 @@ SCHEMA_REGISTRY: dict[str, type[ContractModel]] = {
     WorldState.SCHEMA_VERSION: WorldState,
     ActionSchedule.SCHEMA_VERSION: ActionSchedule,
     ActionTrace.SCHEMA_VERSION: ActionTrace,
+    ExplorationPlan.SCHEMA_VERSION: ExplorationPlan,
     Checkpoint.SCHEMA_VERSION: Checkpoint,
     Observation.SCHEMA_VERSION: Observation,
     VerificationResult.SCHEMA_VERSION: VerificationResult,
@@ -35,6 +46,7 @@ def load_contract(path: Path | str) -> ContractModel:
 
 
 __all__ = [
+    "ANCHOR_POLICIES",
     "ActionSchedule",
     "ActionSegment",
     "ActionTrace",
@@ -45,6 +57,10 @@ __all__ = [
     "ContractModel",
     "CreationDelta",
     "CreationRoutes",
+    "ExplorationPlan",
+    "FAILURE_TYPES",
+    "InteractionCheck",
+    "MOTION_PRIMITIVES",
     "MOVEMENT_KEYS",
     "Observation",
     "PITCH_RATES",
@@ -54,6 +70,7 @@ __all__ = [
     "SampleFrame",
     "Task",
     "VALID_PHASES",
+    "VERDICT_VALUES",
     "VERIFICATION_KINDS",
     "VerificationIssue",
     "VerificationResult",

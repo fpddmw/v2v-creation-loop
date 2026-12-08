@@ -1,0 +1,92 @@
+{
+  "schema_version": "v2v.render_preset.v1",
+  "style_id": "ancient-ruins",
+  "kit_pack": "kaykit-dungeon",
+  "pbr_materials": [
+    "concrete_wall_007",
+    "cracked_concrete_wall",
+    "concrete_floor_worn_001",
+    "concrete_wall_003",
+    "metal_grate_rusty"
+  ],
+  "environment": "concrete_tunnel_02",
+  "look": {
+    "version": 1,
+    "sky": {
+      "mode": "sky",
+      "sunAzimuth": 145,
+      "sunElevation": 16,
+      "sunIntensity": null,
+      "sunColor": "#f4c892",
+      "haze": 0.14,
+      "clouds": 0.15,
+      "cloudScale": 1.0,
+      "zenith": "#252c38",
+      "horizon": "#4d5563",
+      "ground": "#383e47",
+      "brightness": 1.0,
+      "ambient": 1.05,
+      "room": {
+        "ceiling": "#5a6069",
+        "walls": "#727980",
+        "floor": "#4a4d52",
+        "level": 0.65
+      }
+    },
+    "fog": {
+      "density": 0.012,
+      "height": 35,
+      "base": 0,
+      "glow": 0.45,
+      "color": "#383e47"
+    },
+    "post": {
+      "exposure": 1.05,
+      "toneMapping": "agx",
+      "contrast": 1.04,
+      "saturation": 1.02,
+      "temperature": 0.03,
+      "tint": 0.0,
+      "lift": 0.0,
+      "gain": 1.0,
+      "vignette": 0.08,
+      "grain": 0.0,
+      "bloom": {
+        "strength": 0.18,
+        "radius": 0.4,
+        "threshold": 2.2
+      }
+    },
+    "shadows": {
+      "extent": 60,
+      "far": 400
+    },
+    "surfaces": {
+      "floor": {
+        "type": "concrete",
+        "color": "#727980",
+        "roughness": 0.9
+      },
+      "wall": {
+        "type": "plaster",
+        "color": "#646b73",
+        "roughness": 0.92
+      },
+      "arch": {
+        "type": "concrete",
+        "color": "#b5a18a",
+        "roughness": 0.88
+      },
+      "pillar": {
+        "type": "concrete",
+        "color": "#8c867e",
+        "roughness": 0.88
+      },
+      "gate": {
+        "type": "painted_metal",
+        "color": "#d4b879",
+        "roughness": 0.48
+      }
+    }
+  }
+}
