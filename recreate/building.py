@@ -49,7 +49,7 @@ def _freeze(task, draft: str) -> str:
     return freeze(task, draft).name
 
 
-def _draft(task_id: str) -> str | None:
+def _draft(task_id: str, recording_id: str | None = None) -> str | None:
     """Every build replays inputs against the footage and is checked the same way; only where the inputs come
     from differs. A cinematic source (a trailer, edited footage) replays an empty trace, gameplay its recorded
     trace, and gameplay without one the inputs the analysis read from the footage (bench_builder.inferred_input),
@@ -68,7 +68,7 @@ def _draft(task_id: str) -> str | None:
         return "default"
     from bench_builder import inferred_input
 
-    folder = inferred_input.recorded_folder(root)
+    folder = recording_id.removeprefix("imported-") if recording_id else inferred_input.recorded_folder(root)
     if folder is None:
         try:
             inferred_input.write_session(root)
@@ -84,7 +84,8 @@ def _draft(task_id: str) -> str | None:
     return "default"
 
 
-def prepare(name: str, features: list[str], *, view: str = "", target: int = 100) -> dict[str, Any]:
+def prepare(name: str, features: list[str], *, view: str = "", target: int = 100,
+            base_candidate: Path | None = None, creation_context: str = "") -> dict[str, Any]:
     """Make the run. Returns ``{"run", "candidate", "prompt", "tools", "gl_backend", "reviewed"}``."""
     from bench_builder import program_bench as pb
     from bench_builder.builder_progress_tools import prepare_builder_progress_prompt
@@ -98,7 +99,7 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
     if not (data.get("analysis") or {}).get("handed_off_at"):
         raise SystemExit(f"{name}'s contract is not handed off yet: python -m recreate handoff {name}")
     task = pb.load_task(footage.task_root() / project.task_id)
-    draft = _draft(project.task_id)                               # which recording the build replays
+    draft = _draft(project.task_id, (data.get("creation") or {}).get("recording_id"))
     if draft:
         inputs = task.package_dir / "development" / "revisions" / _freeze(task, draft)
         verify(inputs)
@@ -115,7 +116,12 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
     pb._write_json(run / "workspace-state.json", {"status": "preparing", "started_at": _now()})
     with searched_gpu(option_on(options, "search_gpu") or option_on(options, "reconstruction")) as gpu:
         # the workspace: the starter, or an empty page and the draft's assets
-        if task.development_inputs is None:
+        if base_candidate is not None:
+            import subprocess
+
+            subprocess.run(["git", "clone", "--quiet", "--no-hardlinks", str(base_candidate), str(candidate)],
+                           check=True, stdin=subprocess.DEVNULL)
+        elif task.development_inputs is None:
             pb._reject_links(task.starter_dir, label="public starter")
             shutil.copytree(task.starter_dir, candidate, symlinks=True)
         else:
@@ -168,7 +174,10 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
         if option_on(options, "render_kit"):
             from bench_builder.render_kit import prepare_render_kit
 
-            prompt = prepare_render_kit(prompt, candidate=candidate)
+            if data.get("creation"):
+                prompt = prepare_render_kit(prompt, candidate=candidate, allow_fetch=False)
+            else:
+                prompt = prepare_render_kit(prompt, candidate=candidate)
         if option_on(options, "reconstruction") and engine == "webgame":
             from bench_builder.reconstruction import prepare_reconstruction
 
@@ -183,7 +192,7 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
                                                     plugin_id=RUN_LABEL, engine=task.engine,
                                                     align_videos=option_on(options, "align_videos"))
             servers += replay
-        prompt_path.write_text(prompt, encoding="utf-8")
+        prompt_path.write_text(prompt + creation_context, encoding="utf-8")
         pb._reject_links(prompt_path, label="agent prompt")
         _write_result(pb, task, run, run_id, options, target)
         if pregenerate is not None:
@@ -195,8 +204,21 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
     (run / "agent").mkdir(exist_ok=True)
     (run / "agent" / SERVERS_FILE).write_text(json.dumps({"mcpServers": servers}, indent=2) + "\n", encoding="utf-8")
     pb._write_json(run / "workspace-state.json", {"status": "open", "opened_at": _now()})
-    return {"run": run, "candidate": candidate, "prompt": prompt_path, "tools": [s["name"] for s in servers],
-            "gl_backend": (gpu or {}).get("backend"), "reviewed": reviewed}
+    prepared = {"run": run, "candidate": candidate, "prompt": prompt_path, "tools": [s["name"] for s in servers],
+                "gl_backend": (gpu or {}).get("backend"), "reviewed": reviewed}
+    if data.get("creation"):
+        register_prepared_build(name, prepared, features, target)
+    return prepared
+
+
+def register_prepared_build(name: str, prepared: dict[str, Any], features: list[str], target: int) -> None:
+    """Publish the prepared native workspace and tools to the standard project record."""
+    file = folder(name) / INSTRUCTIONS
+    file.write_text(instructions(name, prepared, target), encoding="utf-8")
+    data = load(name)
+    data.update(status="building", build={"run": str(prepared["run"]), "features": features, "target": target,
+                                          "gl_backend": prepared["gl_backend"], "reviewed": prepared["reviewed"]})
+    save(name, data)
 
 
 def _spatial(prompt: str, run: Path, candidate: Path) -> str:
@@ -313,12 +335,8 @@ def build(argv: list[str]) -> int:
         footage.log("strict completion on a contract that was not audited (its analysis was set up without --review): "
                     "the reviewers also judge requirements the footage cannot show")
     prepared = prepare(args.name, features, view=args.gaussian_splat_reconstruct or "", target=args.target)
+    register_prepared_build(args.name, prepared, features, args.target)
     file = folder(args.name) / INSTRUCTIONS
-    file.write_text(instructions(args.name, prepared, args.target), encoding="utf-8")
-    data = load(args.name)
-    data.update(status="building", build={"run": str(prepared["run"]), "features": features, "target": args.target,
-                                          "gl_backend": prepared["gl_backend"], "reviewed": prepared["reviewed"]})
-    save(args.name, data)
     emit({"instructions": str(file), "workspace": str(prepared["candidate"]), "run": str(prepared["run"]),
           "tools": prepared["tools"], "target": args.target, "strict_completion": prepared["reviewed"],
           "next": f"read {file.name} and build the game, then python -m recreate deliver {args.name}"})

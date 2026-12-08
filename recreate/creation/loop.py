@@ -1,174 +1,306 @@
-"""Run a visual-first creation session from a game idea."""
+"""Visual-first creation stages backed by the native Recreate-AAA workflow."""
 
 from __future__ import annotations
 
 import argparse
 from datetime import datetime, timezone
+import hashlib
+import json
+from math import ceil
 import os
 from pathlib import Path
 import shutil
 import sys
 
-from .agent import ROOT, analyze, build, git, initialize_design, plan_exploration
-from .models import explore, generate_initial_image, matrix_preflight, sha256, write_json
-from .play import play_and_verify
+from recreate import building, project
+from . import agent, contracts
+from .models import explore, generate_initial_image, matrix_preflight, read_json, sha256, write_json
+from .play import verify_native
+
+MOVEMENT = {
+    "idle": (0, 0, 0, 0), "forward": (1, 0, 0, 0), "back": (0, 1, 0, 0),
+    "left": (0, 0, 1, 0), "right": (0, 0, 0, 1),
+    "forward_left": (1, 0, 1, 0), "forward_right": (1, 0, 0, 1),
+}
+STAGES = ("init", "explore", "imagine", "analyze", "build", "verify", "deliver")
+GENERATED = (
+    "/.runtime/", "/node_modules/", "/reference_screenshots/", "/verification/",
+    "/candidate_screenshots/", "/.agents/", "/tools/",
+    "/GAMEPLAY.md", "/game_design.json", "/EVIDENCE.md", "/checkpoints.json",
+    "/motion_track.json", "/space_track.json", "/audio_track.json", "/feel_track.json",
+)
 
 
-def prepare_game(game, previous):
-    if previous:
-        git(game.parent, "clone", "-q", "--no-hardlinks", str(previous), str(game))
-    else:
-        game.mkdir()
-        git(game, "init", "-q")
-        shutil.copytree(ROOT / "vendor/three", game / "vendor/three")
-
-
-def commit_game(game, round_id):
-    git(game, "add", "--all")
-    changed = git(game, "diff", "--cached", "--name-only").splitlines()
-    if not any(name != "playtest.json" and not name.startswith("vendor/three/") for name in changed):
-        raise ValueError("The Coding Agent did not change playable source files")
-    git(game, "-c", "user.name=Recreate Creation", "-c", "user.email=creation@localhost",
-        "commit", "-qm", f"Accept creation round {round_id}")
-    return git(game, "rev-parse", "HEAD")
-
-
-def matrix_actions(direction, latent_frames, attempt=0):
+def matrix_actions(segments, latent_frames, retry=0):
     count = 4 * (latent_frames - 1) + 1
-    neutral = min(4, count // 5)
-    turn_end = neutral + (count - neutral) // 3
-    yaw = {"left": -0.1, "forward": 0.0, "right": 0.1}[direction]
-    # Try a shorter turn on the first retry and a straight approach on the second.
-    turn_scale = (1, 0.6, 0)[attempt]
+    if not 2 <= len(segments) <= 4 or any(type(item["weight"]) is not int or not 1 <= item["weight"] <= 8
+                                          for item in segments):
+        raise ValueError("Use two to four exploration segments with weights from one to eight")
+    weight = sum(item["weight"] for item in segments)
+    consumed = 0
     keyboard, mouse = [], []
-    for index in range(count):
-        turning = index < turn_end and bool(yaw * turn_scale)
-        keyboard.append([int(index >= neutral and not turning), 0, 0, 0])
-        mouse.append([0, yaw * turn_scale if index >= neutral and turning else 0])
+    for item in segments:
+        end = round(count * (consumed + item["weight"]) / weight)
+        n = end - len(keyboard)
+        keyboard += [list(MOVEMENT[item["movement"]]) for _ in range(n)]
+        yaw = {"still": 0, "left": -0.1, "right": 0.1}[item["yaw"]]
+        pitch = {"still": 0, "down": -0.1, "up": 0.1}[item["pitch"]]
+        mouse += [[pitch * (1 - retry * 0.2), yaw * (1 - retry * 0.2)] for _ in range(n)]
+        consumed += item["weight"]
+    if not any(row[0] or row[1] or row[2] or row[3] for row in keyboard):
+        raise ValueError("Exploration must include translation so it can discover a new area")
     return {"keyboard": keyboard, "mouse": mouse}
 
 
-def step_status(state_path, state, stage, **fields):
-    state.update(stage=stage, **fields)
-    write_json(state_path, state)
-    print(f"[{stage}] {fields.get('round', '')}", flush=True)
+def commit_game(game, round_id):
+    if not (game / ".git").is_dir():
+        agent.git(game, "init", "-q")
+    exclude = game / ".git" / "info" / "exclude"
+    with exclude.open("a", encoding="utf-8") as stream:
+        stream.write("\n" + "\n".join(GENERATED) + "\n")
+    agent.git(game, "add", "--all")
+    changed = agent.git(game, "diff", "--cached", "--name-only").splitlines()
+    if not any(path.endswith((".html", ".js", ".mjs", ".css")) and not path.startswith("lib/render-kit/")
+               for path in changed):
+        raise ValueError("Candidate has no new playable source changes")
+    agent.git(game, "-c", "user.name=Recreate Creation", "-c", "user.email=creation@localhost",
+              "commit", "-qm", f"Accept creation round {round_id}")
+    return agent.git(game, "rev-parse", "HEAD")
 
 
-def imagine_and_analyze(args, design, observation, round_dir, round_id, state_path, state):
-    anchor = round_dir / "anchor.png"
-    direction = observation["exploration"]["direction"]
-    for attempt in range(args.video_retries + 1):
-        attempt_dir = round_dir / f"attempt_{attempt:02d}"
-        attempt_dir.mkdir()
-        actions = attempt_dir / "actions.json"
-        write_json(actions, matrix_actions(direction, args.latent_frames, attempt))
-        step_status(state_path, state, "imagine", round=round_id, attempt=attempt)
-        video = explore(args, anchor, actions, attempt_dir, args.seed + round_id * 3 + attempt)
-        step_status(state_path, state, "analyze", round=round_id, attempt=attempt)
-        analysis, sheet = analyze(args, design, anchor, observation, video, attempt_dir, round_id)
-        if analysis["usable"]:
-            shutil.copyfile(video, round_dir / "exploration.mp4")
-            shutil.copyfile(actions, round_dir / "actions.json")
-            return analysis, sheet, attempt_dir.name
-    raise RuntimeError(f"No usable exploratory video after {args.video_retries + 1} attempts: {analysis['reason']}")
+def build_context(world, checkpoint):
+    return f"""
+## Creation round
+
+This target was generated for an original game. Use the frozen game_design.json creation_delta and the
+render-kit/spatial.js helper. The current checkpoint is {json.dumps(checkpoint, ensure_ascii=False)}.
+Older checkpoints and accepted world: {json.dumps(world["world_state"], ensure_ascii=False)}.
+
+At a normal URL, preserve the original playable spawn and standard keyboard/mouse controls.
+Implement native ?checkpoint=<id> entries for every checkpoint in the public inputs. Restore precise
+position and heading for existing entrances and the new seam; named starts are for replay/inspection.
+Install native installSceneProbe and installTopDownProbe on the actual Three.js scene and camera; tag
+distinctive objects with tagObject. In creation_routes.json put two arrays, outbound and return_path.
+Each entry is {{"keys":["KeyW"],"ms":500,"dx":0,"dy":0}} with ordinary key holds and mouse pixel deltas.
+Start the outbound route at the current checkpoint and end at the edge to explore next. Make the two
+legs traverse the new content and return to the old side with normal collision. Keep existing geometry,
+spawns, and checkpoints. Use native replay_compare, look_fit, controls_check and progress tools to iterate.
+"""
 
 
-def build_and_verify(args, game, round_dir, design_path, features, sheet, history, state_path, state, round_id):
-    for attempt in range(2):
-        step_status(state_path, state, "build", round=round_id, attempt=attempt)
-        try:
-            build(args, game, round_dir, design_path, sheet, history, repair=bool(attempt))
-            step_status(state_path, state, "play_and_verify", round=round_id, attempt=attempt)
-            return play_and_verify(game, round_dir, history, features, attempt)
-        except Exception as exc:
-            (round_dir / f"build_error_{attempt}.txt").write_text(str(exc) + "\n", encoding="utf-8")
-            if attempt:
-                raise
-            (round_dir / "verify_error.txt").write_text(str(exc) + "\n", encoding="utf-8")
-
-
-def run(args, run_dir):
-    run_dir.mkdir(parents=True)
-    state_path = run_dir / "state.json"
-    state = {"game": None, "accepted": []}
-    game = None
-    history = []
-    try:
-        step_status(state_path, state, "intent")
-        design = initialize_design(args, run_dir)
-        write_json(run_dir / "design.json", design)
-        round_zero = run_dir / "round_000"
-        round_zero.mkdir()
-        step_status(state_path, state, "imagine_initial_image", round=0)
-        generate_initial_image(design["intent"]["image_prompt"], round_zero, args.image_model, args.image_base_url)
-        observation = {
-            "source": "generated_image",
-            "exploration": {
-                "direction": design["intent"]["opening_direction"],
-                "goal": "Depict the opening space and playable route suggested by the game idea.",
-            },
+class Creation:
+    def __init__(self, args, root):
+        self.args = args
+        self.root = root
+        self.state_path = root / "state.json"
+        self.world_path = root / "world_design.json"
+        self.state = read_json(self.state_path) if self.state_path.is_file() else {
+            "game": None, "accepted": [], "stage": "new", "provider": "fixture" if args.fixture_video else "matrix-game",
         }
-        for round_id in range(args.rounds):
-            round_dir = run_dir / f"round_{round_id:03d}"
-            anchor = round_dir / "anchor.png"
-            if game is not None:
-                step_status(state_path, state, "explore", round=round_id)
-                round_dir.mkdir()
-                previous_feedback = history[-1]
-                previous_anchor = game.parent / previous_feedback["observation"]
-                shutil.copyfile(previous_anchor, anchor)
-                if sha256(anchor) != previous_feedback["observation_sha256"]:
-                    raise ValueError("The next round anchor does not match the accepted browser render")
-                observation = {
-                    "source": "game_render", "game_commit": previous_feedback["game_commit"],
-                    "pose": previous_feedback["frontier"],
-                    "exploration": plan_exploration(args, design, previous_feedback, anchor, round_dir),
-                }
-            observation["anchor_sha256"] = sha256(anchor)
-            write_json(round_dir / "observation.json", observation)
-            analysis, sheet, attempt_name = imagine_and_analyze(
-                args, design, observation, round_dir, round_id, state_path, state,
-            )
-            target = {
-                "round": round_id, "source": attempt_name, "observation": observation,
-                "video_sha256": sha256(round_dir / "exploration.mp4"), "analysis": analysis,
-            }
-            candidate_design = round_dir / "design_candidate.json"
-            write_json(candidate_design, {**design, "current_target": target})
-            candidate = round_dir / "game"
-            prepare_game(candidate, game)
-            feedback = build_and_verify(
-                args, candidate, round_dir, candidate_design, analysis["features"], sheet, history, state_path, state,
-                round_id,
-            )
-            feedback["game_commit"] = commit_game(candidate, round_id)
-            write_json(round_dir / "validation.json", feedback)
-            game = candidate
-            history.append(feedback)
-            design["accepted_rounds"].append({**target, "game_commit": feedback["game_commit"]})
-            write_json(run_dir / "design.json", design)
-            state["accepted"].append({"round": round_id, "game_commit": feedback["game_commit"]})
-            step_status(state_path, state, "accepted", round=round_id, game=str(game.relative_to(run_dir)))
-        step_status(state_path, state, "complete")
-    except Exception as exc:
-        failed_stage = state.get("stage")
-        step_status(state_path, state, "failed", failed_stage=failed_stage, error=str(exc))
-        raise
-    return game
+        self.world = read_json(self.world_path) if self.world_path.is_file() else None
+        if self.world and len(self.world["accepted_rounds"]) > len(self.state["accepted"]):
+            previous = self.world["accepted_rounds"][-1]
+            self.state.update(accepted=self.world["accepted_rounds"].copy(), game=previous["candidate"])
+
+    @property
+    def round_id(self):
+        return len(self.state["accepted"])
+
+    @property
+    def folder(self):
+        return self.root / f"round_{self.round_id:03d}"
+
+    def mark(self, stage, **fields):
+        self.state.update(stage=stage, round=self.round_id, **fields)
+        write_json(self.state_path, self.state)
+        print(f"[{stage}] round {self.round_id}", flush=True)
+
+    def init(self):
+        if self.world:
+            return
+        self.root.mkdir(parents=True, exist_ok=True)
+        self.mark("intent")
+        self.world = agent.initialize_design(self.args, self.root)
+        self.world.update(checkpoints=[], world_state={"places": [], "features": []})
+        write_json(self.world_path, self.world)
+        self.mark("initialized")
+
+    def explore(self):
+        self.folder.mkdir(parents=True, exist_ok=True)
+        file = self.folder / "observation.json"
+        if file.is_file():
+            return
+        self.mark("explore")
+        anchor = self.folder / "anchor.png"
+        if self.round_id:
+            previous = self.root / f"round_{self.round_id - 1:03d}"
+            feedback = read_json(previous / "validation.json")
+            shutil.copyfile(previous / feedback["observation"], anchor)
+            for name in feedback["views"]:
+                shutil.copyfile(previous / name, self.folder / name)
+            if sha256(anchor) != feedback["observation_sha256"]:
+                raise ValueError("The next conditioning image differs from the verified game screenshot")
+            plan = agent.plan_exploration(self.args, self.world, feedback, anchor, self.folder)
+            observation = {"source": "game_render", "pose": feedback["frontier"],
+                           "game_commit": self.state["accepted"][-1]["game_commit"], "exploration": plan}
+        else:
+            if self.args.fixture_video:
+                import imageio_ffmpeg
+                from .models import run_logged
+                run_logged([imageio_ffmpeg.get_ffmpeg_exe(), "-loglevel", "error", "-y",
+                            "-i", self.args.fixture_video[0], "-vf", "scale=640:352", "-frames:v", "1", str(anchor)],
+                           self.folder / "image_fixture.log")
+            else:
+                generate_initial_image(self.world["intent"]["image_prompt"], self.folder, self.args.image_model,
+                                       self.args.image_base_url)
+            observation = {"source": "fixture_image" if self.args.fixture_video else "generated_image",
+                           "exploration": self.world["intent"]["opening"]}
+        write_json(file, {**observation, "anchor_sha256": sha256(anchor)})
+        self.mark("observed")
+
+    def imagine(self):
+        self.explore()
+        file = self.folder / "target.json"
+        if file.is_file():
+            return
+        if not self.args.fixture_video:
+            matrix_preflight(self.args)
+        previous = sorted(self.folder.glob("attempt_[0-9][0-9]"))
+        attempt = len(previous)
+        if attempt > self.args.video_retries:
+            raise RuntimeError("Exploration retry budget spent")
+        self.mark("imagine")
+        observation = read_json(self.folder / "observation.json")
+        directory = self.folder / f"attempt_{attempt:02d}"
+        directory.mkdir()
+        actions = directory / "actions.json"
+        write_json(actions, matrix_actions(observation["exploration"]["segments"], self.args.latent_frames, attempt))
+        video = directory / "exploration.mp4"
+        if self.args.fixture_video:
+            shutil.copyfile(self.args.fixture_video[min(self.round_id, len(self.args.fixture_video) - 1)], video)
+        else:
+            generated = explore(self.args, self.folder / "anchor.png", actions, directory,
+                                self.args.seed + self.round_id * 3 + attempt)
+            shutil.copyfile(generated, video)
+        name = f"creation-{hashlib.sha256(str(self.root).encode()).hexdigest()[:12]}-r{self.round_id:03d}-a{attempt}"
+        write_json(file, {"name": name, "attempt": directory.name, "video": str(video), "actions": str(actions)})
+        self.mark("imagined")
+
+    def analyze(self):
+        if (self.folder / "native.json").is_file():
+            return True
+        self.imagine()
+        self.mark("analyze")
+        target = read_json(self.folder / "target.json")
+        observation = read_json(self.folder / "observation.json")
+        directory = self.folder / target["attempt"]
+        native = contracts.prepare_round(target["name"], Path(target["video"]), Path(target["actions"]),
+                                         observation, self.world, self.round_id, directory,
+                                         fixture=bool(self.args.fixture_video))
+        proposal = agent.analyze(self.args, self.world, self.folder / "anchor.png", observation,
+                                 native, directory, self.round_id)
+        if not proposal["usable"]:
+            (self.folder / "target.json").unlink()
+            self.mark("target_rejected", native_task=native["name"], error=proposal["reason"])
+            return False
+        contract = contracts.handoff_round(native, proposal, self.world)
+        write_json(self.folder / "game_design.json", contract)
+        write_json(self.folder / "native.json", {key: native[key] for key in
+                   ("name", "meta", "recording_id", "checkpoint")} | {"sheet": str(native["sheet"])})
+        shutil.copyfile(target["video"], self.folder / "exploration.mp4")
+        self.mark("analyzed", native_task=native["name"], error=None)
+        return True
+
+    def build(self, *, repair=False, prepare_only=False):
+        while not self.analyze():
+            pass
+        failure = self.state.get("error", "") if repair else ""
+        self.mark("build")
+        native = read_json(self.folder / "native.json")
+        native["sheet"] = Path(native["sheet"])
+        file = self.folder / "workspace.json"
+        if file.is_file():
+            data = read_json(file)
+            prepared = {key: Path(value) for key, value in data.items()}
+        else:
+            base = Path(self.state["game"]) if self.state["game"] else None
+            prepared = building.prepare(native["name"], [*building.CORE_FEATURES, "render_kit"], base_candidate=base,
+                                        creation_context=build_context(self.world, native["checkpoint"]))
+            write_json(file, {key: str(prepared[key]) for key in ("run", "candidate", "prompt")})
+        if prepare_only:
+            self.mark("workspace_ready", native_task=native["name"], workspace=str(prepared["candidate"]))
+            print(project.folder(native["name"]) / building.INSTRUCTIONS)
+            return
+        agent.build(self.args, prepared, self.folder, native, failure=failure)
+        self.mark("built", native_task=native["name"], workspace=str(prepared["candidate"]))
+
+    def verify(self):
+        if not (self.folder / "workspace.json").is_file():
+            raise ValueError("Prepare and build the native candidate before verification")
+        self.mark("verify")
+        native = read_json(self.folder / "native.json")
+        prepared = {key: Path(value) for key, value in read_json(self.folder / "workspace.json").items()}
+        feedback = verify_native(prepared, native, self.folder, self.world["checkpoints"])
+        game = prepared["candidate"]
+        commit = commit_game(game, self.round_id)
+        feedback.update(game_commit=commit, native_task=native["name"], native_run=str(prepared["run"]))
+        write_json(self.folder / "validation.json", feedback)
+        self.world["checkpoints"].append(native["checkpoint"])
+        additions = read_json(self.folder / "game_design.json")["creation_delta"]
+        self.world["world_state"]["features"].extend(additions["visible_additions"])
+        self.world["world_state"]["places"].append({"round": self.round_id, "connection": additions["connection"],
+                                                    "start": feedback["starting_pose"], "frontier": feedback["frontier"]})
+        accepted = {"round": self.round_id, "game_commit": commit, "native_task": native["name"],
+                    "candidate": str(game), "scorecard": feedback["scorecard"]}
+        data = project.load(native["name"])
+        data["creation"]["verification"] = str(self.folder / "validation.json")
+        project.save(native["name"], data)
+        self.world["accepted_rounds"].append(accepted)
+        write_json(self.world_path, self.world)
+        self.state["accepted"].append(accepted)
+        self.mark("accepted", game=str(game), error=None)
+
+    def deliver(self):
+        if not self.state["accepted"]:
+            raise ValueError("Verify a native candidate before delivery")
+        from recreate import deliver
+        native_name = self.state["accepted"][-1]["native_task"]
+        if deliver.main([native_name]):
+            raise RuntimeError(f"Native delivery rejected {native_name}")
+        self.mark("complete", delivery=str(project.folder(native_name) / "delivery"))
+
+    def run(self):
+        self.init()
+        while self.round_id < self.args.rounds:
+            if not (self.folder / "workspace.json").is_file() or self.state["stage"] not in {"built", "verify"}:
+                self.build()
+            try:
+                self.verify()
+            except Exception as error:
+                self.mark("repair", error=str(error))
+                self.build(repair=True)
+                self.verify()
+        self.deliver()
 
 
 def main(argv):
-    parser = argparse.ArgumentParser(prog="python -m recreate create", description=__doc__)
-    source = parser.add_mutually_exclusive_group(required=True)
+    commands = (*STAGES, "run", "status")
+    action, argv = (argv[0], argv[1:]) if argv and argv[0] in commands else ("run", argv)
+    parser = argparse.ArgumentParser(prog=f"python -m recreate create {action}", description=__doc__)
+    source = parser.add_mutually_exclusive_group()
     source.add_argument("--idea")
-    source.add_argument("--idea-file", type=Path, help="UTF-8 game brief")
-    parser.add_argument("--rounds", type=int, choices=[1, 2, 3], default=3, help="Includes the initial creation round")
-    parser.add_argument("--run-dir", type=Path, help="New directory for the game versions and evidence")
+    source.add_argument("--idea-file", type=Path)
+    parser.add_argument("--run-dir", type=Path)
+    parser.add_argument("--resume", action="store_true")
+    if action == "build":
+        parser.add_argument("--prepare-only", action="store_true", help="Prepare native workspace for your own builder")
+    parser.add_argument("--rounds", type=int, choices=[1, 2, 3], default=None)
+    parser.add_argument("--fixture-video", action="append", help="Local test-only video, optionally repeat for each round")
     parser.add_argument("--image-model", default="gpt-image-1.5")
     parser.add_argument("--image-base-url", default=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
     parser.add_argument("--codex", default=os.getenv("CODEX_CLI", "codex"))
     parser.add_argument("--codex-model", default=os.getenv("CODEX_MODEL"))
-    parser.add_argument("--agent-timeout", type=int, default=1200, help="Per Codex call, in seconds")
+    parser.add_argument("--agent-timeout", type=int, default=1200)
     parser.add_argument("--matrix-dir", default=os.getenv("MATRIX_GAME_DIR"))
     parser.add_argument("--matrix-checkpoint", default=os.getenv("MATRIX_GAME_CHECKPOINT"))
     parser.add_argument("--matrix-vae-dir", default=os.getenv("MATRIX_GAME_VAE_DIR"))
@@ -180,20 +312,37 @@ def main(argv):
     args = parser.parse_args(argv)
     if args.idea_file:
         args.idea = args.idea_file.read_text(encoding="utf-8")
-    args.idea = args.idea.strip()
-    if not args.idea:
-        parser.error("The game idea cannot be empty")
-    if args.latent_frames < 3 or args.latent_frames % 3:
-        parser.error("--latent-frames must be a positive multiple of 3")
-    if not 0 <= args.seed <= 2**32 - 10:
-        parser.error("--seed must be in [0, 4294967286]")
-    run_dir = (args.run_dir or ROOT / "work" / "creation" /
-               datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")).resolve()
+    if args.latent_frames < 3 or args.latent_frames % 3 or not 0 <= args.seed <= 2**32 - 10:
+        parser.error("Use a positive multiple of three latent frames and a 32-bit seed")
+    if action != "run" and not args.run_dir:
+        parser.error("Specify --run-dir for an individual stage")
+    root = (args.run_dir or project.WORK / "creation" /
+            datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")).resolve()
+    settings = root / "settings.json"
+    if settings.is_file():
+        if action == "run" and not args.resume:
+            parser.error("Use --resume for an existing run")
+        saved = read_json(settings)
+        args.idea = saved["idea"]
+        args.fixture_video = saved["fixture_video"]
+        args.rounds = args.rounds or saved["rounds"]
+    else:
+        if action not in {"run", "init"} or not args.idea or not args.idea.strip():
+            parser.error("Start a creation with --idea or --idea-file")
+        args.rounds = args.rounds or 3
+        args.fixture_video = [str(Path(path).resolve(strict=True)) for path in args.fixture_video or []]
+        root.mkdir(parents=True, exist_ok=True)
+        write_json(settings, {name: getattr(args, name) for name in ("idea", "rounds", "fixture_video")})
+    creation = Creation(args, root)
+    if action == "status":
+        project.emit(creation.state)
+        return 0
     try:
-        matrix_preflight(args)
-        game = run(args, run_dir)
-    except (RuntimeError, ValueError, OSError) as exc:
-        print(f"Creation failed: {exc}", file=sys.stderr)
+        outcome = creation.build(prepare_only=args.prepare_only) if action == "build" else getattr(creation, action)()
+        if outcome is False:
+            return 1
+    except (Exception, SystemExit) as error:
+        creation.mark("failed", failed_stage=creation.state["stage"], error=str(error))
+        print(f"Creation failed: {error}", file=sys.stderr)
         return 1
-    print(f"Playable game: {game}\nEvidence: {run_dir}")
     return 0

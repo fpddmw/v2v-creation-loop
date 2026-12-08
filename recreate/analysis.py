@@ -115,37 +115,54 @@ def analyze(argv: list[str]) -> int:
     parser.add_argument("--review", action="store_true",
                         help="strict completion: at the handoff your subagents mark what the footage cannot show (the contract audit)")
     args = parser.parse_args(argv)
+    file, package, features, wiki = prepare(args.name, wiki=args.wiki, game_name=args.game_name,
+                                            tripo=args.tripo, review=args.review)
+    emit({"instructions": str(file), "contract": str(package.analysis_dir), "features": list(features),
+          "wiki": bool(wiki["enabled"]),
+          "next": f"read {file.name} and write the contract, then python -m recreate handoff {args.name}"})
+    return 0
+
+
+
+def prepare(name: str, *, wiki: bool = False, game_name: str = "", tripo: bool = False, review: bool = False):
+    """Prepare the native analyst package and handoff instructions."""
     from bench_builder import video_agent
     from bench_builder.wiki_research import normalize_wiki_options, prepare_wiki_research
     from bench_builder.workflow_features import normalize_features
 
-    data, project = footage.video_project(args.name)
+    data, project = footage.video_project(name)
     if (data.get("analysis") or {}).get("handed_off_at"):
-        raise SystemExit(f"{args.name}'s contract is handed off already; its build goes on from it "
-                         f"(python -m recreate build {args.name})")
+        raise SystemExit(f"{name}'s contract is handed off already; its build goes on from it "
+                         f"(python -m recreate build {name})")
     package = footage.package(project)
-    features = normalize_features([f for f, on in (("contract_audit", args.review), ("tripo_assets", args.tripo)) if on],
+    if data.get("creation"):
+        manifest = json.loads(package.manifest_path.read_text(encoding="utf-8"))
+        manifest["creation_mode"] = True
+        package.manifest_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    features = normalize_features([f for f, on in (("contract_audit", review), ("tripo_assets", tripo)) if on],
                                   stage="video_agent")
-    wiki = normalize_wiki_options({"enabled": True, **({"game_name": args.game_name} if args.game_name else {})}
-                                  if args.wiki else None)
+    wiki = normalize_wiki_options({"enabled": True, **({"game_name": game_name} if game_name else {})}
+                                  if wiki else None)
     prepare_wiki_research(package.package_dir, wiki)
     video_agent._bind_asset_manifest(package, "tripo_assets" in features)
     video_agent._bind_wiki_systems(package, bool(wiki["enabled"]))
-    skill = _skill(args.name, package)
-    file = folder(args.name) / INSTRUCTIONS
-    file.write_text(instructions(args.name, skill, package, bool(wiki["enabled"]), "contract_audit" in features),
-                    encoding="utf-8")
+    skill = _skill(name, package)
+    file = folder(name) / ("ANALYZE_CREATION.md" if data.get("creation") else INSTRUCTIONS)
+    text = instructions(name, skill, package, bool(wiki["enabled"]), "contract_audit" in features)
+    if data.get("creation"):
+        text += ("\n## Synthetic visual target\n\nThis is internally generated exploratory footage. "
+                 "Measure the view and motion, preserve shared landmarks, distinguish visible additions "
+                 "from inferred fill, and list synthetic artifacts separately. The world model's action "
+                 "timeline is already recorded.\n")
+    file.write_text(text, encoding="utf-8")
     before = data.get("analysis") or {}
     data["analysis"] = {"features": list(features), "wiki": dict(wiki) if wiki["enabled"] else None,
                         "skill": str(skill), "started_at": before.get("started_at") or _now(), "updated_at": _now(),
                         "handed_off_at": None}
     if data.get("status") in (None, "prepared"):
         data["status"] = "analyzing"
-    save(args.name, data)
-    emit({"instructions": str(file), "contract": str(package.analysis_dir), "features": list(features),
-          "wiki": bool(wiki["enabled"]),
-          "next": f"read {file.name} and write the contract, then python -m recreate handoff {args.name}"})
-    return 0
+    save(name, data)
+    return file, package, features, wiki
 
 
 def pending(name: str) -> list[str]:

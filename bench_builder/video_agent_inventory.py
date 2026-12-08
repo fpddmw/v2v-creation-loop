@@ -319,6 +319,41 @@ def spatial_pending(design: dict, evidence_ids: set[str], track: list[dict] | No
     return pending
 
 
+def _creation_status(samples_dir: Path, analysis_dir: Path, design: dict) -> dict:
+    """Verify the native evidence links for a short synthetic creation target."""
+    pending = []
+    requirements = design.get("observable_requirements", [])
+    delta = design.get("creation_delta") or {}
+    if not requirements or not delta.get("visible_additions"):
+        pending.append("Creation target needs at least one evidence-linked visual addition.")
+    for field in ("shared_landmarks", "inferred_fill", "ignored_artifacts"):
+        if not isinstance(delta.get(field), list):
+            pending.append(f"creation_delta.{field} must be a list.")
+    evidence = {row["id"]: row for row in design.get("evidence", [])}
+    ids = [row["id"] for row in requirements]
+    if len(set(ids)) != len(ids):
+        pending.append("Creation requirement IDs must be unique.")
+    for item in requirements:
+        refs = item.get("evidence_refs") or []
+        if not refs or any(ref not in evidence for ref in refs):
+            pending.append(f"{item['id']}: cite a sampled source frame.")
+    package = analysis_dir.parent.resolve()
+    for entry in evidence.values():
+        frame = (package / entry["frame_path"]).resolve()
+        if not frame.is_relative_to(samples_dir.resolve()) or not frame.is_file():
+            pending.append(f"{entry['id']}: source frame is missing from the native sample package.")
+            continue
+        sampled = _read(frame.parent / "frames.json")
+        if not any(row["path"] == entry["frame_path"] and row["timestamp_seconds"] == entry["timestamp_seconds"]
+                   and row["image_size"] == entry["image_size"] for row in sampled.get("frames", [])):
+            pending.append(f"{entry['id']}: frame and timestamp must match the native sampler receipt.")
+    measured = _read(analysis_dir / "creation_measurements.json")
+    if not measured.get("view") or not measured.get("motion") or not measured.get("sample"):
+        pending.append("Creation target needs the native frame, view and motion measurements.")
+    return {"ready": not pending, "pending": pending,
+            "counts": {"requirements": len(requirements), "evidence": len(evidence)}}
+
+
 def inventory_status(samples_dir: Path, analysis_dir: Path) -> dict:
     """Read-only progress, also used by the runner before handing off to Builder.
 
@@ -327,6 +362,8 @@ def inventory_status(samples_dir: Path, analysis_dir: Path) -> dict:
     try:
         ledger = _read(samples_dir / "inventory.json")
         design = _read(analysis_dir / "game_design.json")
+        if _read(analysis_dir.parent / "input-manifest.json").get("creation_mode") is True:
+            return _creation_status(samples_dir, analysis_dir, design)
         camera = design.get("player_camera") if isinstance(design, dict) else None
         if isinstance(design, dict) and design.get("source_mode") == "cinematic":
             track = load_space_track(analysis_dir)   # scanned per shot with each rig's own lens

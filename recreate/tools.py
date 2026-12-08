@@ -50,10 +50,10 @@ def build_servers(name: str) -> list[dict[str, Any]]:
 def servers(name: str) -> list[dict[str, Any]]:
     """The build's servers once it is prepared (they hold the footage as the builder sees it), else the footage's."""
     built = build_servers(name)
-    if built:
+    if built and not load(name).get("creation"):
         return built
     footage = footage_server(name)
-    return [footage] if footage else []
+    return ([footage] if footage else []) + built
 
 
 def _environment(server: dict[str, Any]) -> dict[str, str]:
@@ -154,18 +154,22 @@ def main(argv: list[str]) -> int:
         return 2
     name, rest = argv[0], argv[1:]
     _graphics(name)
-    if not rest:
-        tools = catalogue(name)
-        if not tools:
-            raise SystemExit(f"{name} has no tools yet: prepare its footage first")
-        emit(tools)
-        return 0
     try:
         arguments = json.loads(rest[1]) if len(rest) > 1 else {}
     except ValueError as exc:
         raise SystemExit(f"the arguments are one JSON object: {exc}")
     if not isinstance(arguments, dict):
         raise SystemExit("the arguments are one JSON object")
-    answer = call(name, rest[0], arguments)
+    bridge = os.environ.get("RECREATE_CREATION_TOOL_BRIDGE")
+    if bridge:
+        from recreate.creation.bridge import call_bridge
+
+        answer = call_bridge(bridge, name, rest[0] if rest else None, arguments)
+    elif rest:
+        answer = call(name, rest[0], arguments)
+    else:
+        answer = catalogue(name)
+        if not answer:
+            raise SystemExit(f"{name} has no tools yet: prepare its footage first")
     emit(answer) if not isinstance(answer, str) else print(answer)
     return 1 if isinstance(answer, dict) and set(answer) == {"error"} else 0

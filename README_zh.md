@@ -34,23 +34,21 @@
 
 ## 从创意生成可玩的游戏
 
-`recreate create` 从文字简报开始。Codex 整理视觉意图，OpenAI Images 生成首张画面，Matrix-Game 2.0 Universal 根据画面和动作生成第一段视频。Harness 分析视频后才调用 Codex 创建游戏。后续轮次以通过回放验证的游戏截图为起点，在上一版源码上扩建。
+`recreate create` 接收文字创意，用 OpenAI Images 提供第一张想象画面，用 Matrix-Game 2.0 Universal 生成动作条件视频。每段视频和动作被注册为原生 Recreate-AAA 视频任务和 GameGym 记录。原生分析、契约交接和构建工作区负责落地，原生 `replay_compare`、`look_fit` 与 `controls_check` 提供施工反馈。真实回放通过后，下一轮使用游戏边界的截图、俯视图和相机状态。
+
+本机先用 `recreate doctor` 检查 FFmpeg、FFprobe、Node/npm 和 Chromium。在环境里配置 `OPENAI_API_KEY` 和 Codex CLI 登录。Matrix-Game 使用官方 CUDA 环境和 Universal 权重。设置 `MATRIX_GAME_DIR`、`MATRIX_GAME_CHECKPOINT`、`MATRIX_GAME_VAE_DIR`，分别指向上游 `Matrix-Game-2`、Universal checkpoint 和 Wan VAE 目录。SSH 推理使用 `MATRIX_GAME_SSH` 与远端绝对路径，`MATRIX_GAME_PYTHON` 可指定远端解释器。
 
 ```sh
-uv sync --frozen --no-dev
-uv run python -m playwright install chromium
-uv run python -m recreate create --idea-file idea.md --rounds 3
+uv run python -m recreate create run --idea-file idea.md --rounds 3 --run-dir work/creation/demo
+uv run python -m recreate create status --run-dir work/creation/demo
+uv run python -m recreate create run --resume --run-dir work/creation/demo
 ```
 
-运行前在环境里配置 `OPENAI_API_KEY`，并让 `codex login status` 显示已登录。Matrix-Game 使用官方 CUDA 环境与 Universal 权重。`MATRIX_GAME_DIR` 指向上游 `Matrix-Game-2` 目录，`MATRIX_GAME_CHECKPOINT` 指向 Universal checkpoint，`MATRIX_GAME_VAE_DIR` 指向含 `Wan2.1_VAE.pth` 的模型目录。若推理在另一台机器上，设置 `MATRIX_GAME_SSH` 为已配置好的 SSH 别名，并使用远端绝对路径。`MATRIX_GAME_PYTHON` 可指定对应环境的解释器。
+`--rounds 3` 包括首轮创建和两轮扩建。可以单独调用 `init`、`explore`、`imagine`、`analyze`、`build`、`verify` 和 `deliver`。[逐步执行](skills/idea-to-game/SKILL.md)
 
-`--rounds 3` 会先创建 `G₀`，再尝试两轮扩建。每次运行保存到 `work/creation/`，其中 `design.json` 累积已验收的设计契约，`state.json` 记录当前阶段和最后通过的游戏版本。各轮目录保存实际推理输入、模型输出视频、抽帧证据、源码、回放和边界画面。`recreate create` 拒绝无法通过移动与返回检查的候选版本。
+自动构建时，Codex 通过当前轮次的本地工具服务调用原生浏览器工具。构建者在自己的候选目录写代码，Harness 在宿主运行回放并把结果和对照图路径返回给构建者。
 
-完成后用静态文件服务器打开 CLI 打印的游戏目录。网页可直接使用 WASD 和鼠标，服务器只负责静态文件。
-
-```sh
-uv run python -m http.server 8000 --bind 127.0.0.1 --directory /path/to/round_002/game
-```
+`world_design.json` 累积各轮已接受的契约和场景边界。轮次目录保存目标视频、GameGym 任务名称、回放报告、候选源码位置和实际边界观测。合成视频的画面与控制分数用于构建反馈，交付报告以运行、契约、回放产物和实际接缝验证为门禁。用 `--fixture-video /path/to/clip.mp4` 可联调原生环节，运行状态会标注 fixture。
 
 ## 安装
 

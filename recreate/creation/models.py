@@ -114,6 +114,13 @@ def _ssh(host, command):
     return ["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10", host, command]
 
 
+def _video_name(path):
+    name = read_json(path)["video"]
+    if not isinstance(name, str) or not re.fullmatch(r"[\w.-]+\.mp4", name):
+        raise ValueError("Expected a relative MP4 filename in the Matrix-Game result")
+    return name
+
+
 def explore(args, anchor, actions, attempt_dir, seed):
     driver = Path(__file__).with_name("matrix_entry.py")
     log = attempt_dir / "matrix.log"
@@ -143,7 +150,9 @@ def explore(args, anchor, actions, attempt_dir, seed):
                 "--output", f"{remote}/output",
             ]
             run_logged(_ssh(host, shlex.join(command)), log)
-            run_logged([*scp, f"{host}:{remote}/output/demo.mp4", str(local_results)], log, timeout=120)
+            run_logged([*scp, f"{host}:{remote}/output/result.json", str(local_results)], log, timeout=120)
+            name = _video_name(local_results / "result.json")
+            run_logged([*scp, f"{host}:{remote}/output/{name}", str(local_results)], log, timeout=120)
         finally:
             try:
                 run_logged(_ssh(host, f"rm -r -- {shlex.quote(remote)}"), log, timeout=30)
@@ -155,7 +164,7 @@ def explore(args, anchor, actions, attempt_dir, seed):
             args.matrix_python, str(driver), *options, "--anchor", str(anchor),
             "--actions", str(actions), "--output", str(local_results),
         ], log)
-    video = local_results / "demo.mp4"
+    video = local_results / _video_name(local_results / "result.json")
     if not video.is_file() or not video.stat().st_size:
         raise RuntimeError(f"Matrix-Game did not write {video}")
     return video

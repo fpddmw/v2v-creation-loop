@@ -61,6 +61,16 @@ def main():
         }
 
     inference.Bench_actions_universal = explicit_actions
+    export = inference.process_video
+    clean_videos = []
+
+    def record_export(*args, **kwargs):
+        result = export(*args, **kwargs)
+        if kwargs.get("process_icon") is False:
+            clean_videos.append(Path(args[1]).resolve())
+        return result
+
+    inference.process_video = record_export
     sys.argv = [
         str(upstream / "inference.py"),
         "--config_path", "configs/inference_yaml/inference_universal.yaml",
@@ -72,6 +82,10 @@ def main():
         "--seed", str(args.seed),
     ]
     inference.main()
+    if len(clean_videos) != 1 or not clean_videos[0].is_file():
+        raise RuntimeError("Matrix-Game did not export one clean exploration video")
+    name = clean_videos[0].relative_to(output).as_posix()
+    (output / "result.json").write_text(json.dumps({"video": name}) + "\n", encoding="utf-8")
 
 
 if __name__ == "__main__":

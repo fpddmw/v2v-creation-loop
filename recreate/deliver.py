@@ -123,7 +123,28 @@ def main(argv: list[str]) -> int:
     from bench_builder.replay_compare_tools import ReplayCompareService, recording_sessions
 
     sessions = recording_sessions(run)
-    if sessions:
+    creation = data.get("creation")
+    if creation:
+        receipt = Path(creation["verification"]) if creation.get("verification") else None
+        feedback = json.loads(receipt.read_text(encoding="utf-8")) if receipt and receipt.is_file() else {}
+        report_file = receipt.parent / "replay_compare.json" if receipt else None
+        comparison = json.loads(report_file.read_text(encoding="utf-8")) if report_file and report_file.is_file() else {}
+        values = (comparison.get("scorecard") or {}).get("values") or {}
+        from recreate.creation.agent import git
+
+        revision = git(root, "rev-parse", "HEAD") if (root / ".git").is_dir() else None
+        replay_errors = (comparison.get("page_errors") or {}).get("count", 0)
+        checked = bool(revision and revision == feedback.get("game_commit") and feedback.get("passed")
+                       and not git(root, "status", "--porcelain")
+                       and comparison.get("sheets") and not replay_errors)
+        checks.append({"check": "verified traversal and native comparison",
+                       "value": f"scene {values.get('scene')}, control {values.get('control')}", "pass": checked,
+                       "why": "synthetic reference scores guide iteration; the accepted checkpoint, route and replay certify the build"})
+        for sheet in comparison.get("sheets") or []:
+            source = (root / sheet).resolve()
+            if source.is_file() and source.is_relative_to(Path(run).resolve()):
+                shutil.copy2(source, delivery / "pictures" / source.name)
+    elif sessions:
         session = sessions[0]
         seconds = int(json.loads((session / "session_metadata.json").read_text())["timing"]["duration_seconds"])
         report = ReplayCompareService(run, root)._run(session, root, seconds, 1, work / "replay")

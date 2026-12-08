@@ -324,9 +324,9 @@ not show. Details and the parameter list: the look section of `lib/render-kit/RE
 """
 
 
-def prepare_render_kit(prompt: str, *, candidate: Path, cache: Path | None = None) -> str:
+def prepare_render_kit(prompt: str, *, candidate: Path, cache: Path | None = None, allow_fetch: bool = True) -> str:
     """Install the kit for a build round and append its instructions to the builder prompt."""
-    return prompt + builder_instructions(install(candidate, cache=cache))
+    return prompt + builder_instructions(install(candidate, cache=cache, allow_fetch=allow_fetch))
 
 
 def _main(argv: list[str]) -> int:
