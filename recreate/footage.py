@@ -11,6 +11,7 @@ turns them into this module's ``SOURCE --name NAME --start S --end E --brief TEX
 from __future__ import annotations
 
 import argparse
+import json
 import time
 from pathlib import Path
 
@@ -31,12 +32,20 @@ def video_project(name: str):
     return data, load_video_project(task_root() / data["task_id"])
 
 
-def package(project):
+def package(project, *, creation_mode: bool | None = None):
     """The Video Agent's package of the project (made on first use, the same one after)."""
     from bench_builder.video_agent import prepare_video_agent_input
 
-    return prepare_video_agent_input([project.clip.path], project.package_dir / "video_agent",
-                                     source_binding={"source_kind": "gameplay_video", "task_id": project.task_id})
+    if creation_mode is None:
+        manifest = project.package_dir / "benchmark.json"
+        creation_mode = manifest.is_file() and (
+            json.loads(manifest.read_text(encoding="utf-8")).get("source", {}).get("origin") == "creation_world_model"
+        )
+    return prepare_video_agent_input(
+        [project.clip.path], project.package_dir / "video_agent",
+        source_binding={"source_kind": "creation_world_model" if creation_mode else "gameplay_video",
+                        "task_id": project.task_id},
+    )
 
 
 def log(message: str) -> None:
@@ -65,12 +74,14 @@ def prepare_project(name: str, source: str, *, start_seconds: float | None = Non
     end = min(end_seconds or project.duration_seconds, project.duration_seconds)
     project = materialize_video_clip(project, start_seconds=start, end_seconds=end)
     log(f"clip {start:g}-{end:g} s")
-    project, _task, _artifacts = prepare_video_project(project, processor_id="ffmpeg_frames_v1", settings={})
+    project, _task, _artifacts = prepare_video_project(
+        project, processor_id="ffmpeg_frames_v1", settings={}, creation_mode=creation is not None,
+    )
     log("reference frames prepared")
     if brief:
         text = Path(brief[1:]).read_text(encoding="utf-8") if brief.startswith("@") else brief
         project = update_gameplay_brief(project, text)
-    package(project)
+    package(project, creation_mode=creation is not None)
     data = {"name": name, "task_id": project.task_id, "title": project.title,
                      "source": {"value": source, "start": start, "end": end}, "status": "prepared"}
     if creation is not None:

@@ -305,7 +305,10 @@ def materialize_video_clip(
     return load_video_project(project.package_dir)
 
 
-def _agent_prompt(project: VideoProject) -> str:
+def _agent_prompt(project: VideoProject, *, creation_mode: bool = False) -> str:
+    if creation_mode:
+        return ("Build an original game from the internally generated target. Use the creation delta, "
+                "preserve prior accepted content and verify the trace through the named checkpoint.\n")
     return (
         f"Recreate the game shown in the selected gameplay clip from {project.title}.\n\n"
         "Use the complete timestamped reference frame sequence and the editable gameplay brief. "
@@ -319,6 +322,7 @@ def prepare_video_project(
     *,
     processor_id: str,
     settings: Mapping[str, Any],
+    creation_mode: bool = False,
 ) -> tuple[VideoProject, ProgramBenchTask, VideoReferenceArtifacts]:
     if project.clip is None:
         raise VideoRecreationError("select a source clip before preparing Agent inputs")
@@ -345,10 +349,11 @@ def prepare_video_project(
         task_id=project.task_id,
         name=project.name,
         engine=project.engine,
-        instruction="Recreate the game shown in the public gameplay-video reference.",
+        instruction=("Build the original game described by the current generated target and creation delta."
+                     if creation_mode else "Recreate the game shown in the public gameplay-video reference."),
         source={
             "kind": "local_task",
-            "origin": "gameplay_video",
+            "origin": "creation_world_model" if creation_mode else "gameplay_video",
             "record_id": f"video:{project.task_id}",
             "runtime_adapter": project.engine,
             "video_source_plugin": project.plugin_id,
@@ -375,7 +380,7 @@ def prepare_video_project(
         [project.clip.path],
         project.package_dir / "video_agent",
         source_binding={
-            "source_kind": "gameplay_video",
+            "source_kind": "creation_world_model" if creation_mode else "gameplay_video",
             "task_id": project.task_id,
         },
     )
@@ -401,7 +406,7 @@ def prepare_video_project(
         "documents": video_agent_documents,
     }
     manifest["inputs"]["video_agent_documents"] = video_agent_documents
-    manifest["agent_prompt"] = _agent_prompt(project).rstrip()
+    manifest["agent_prompt"] = _agent_prompt(project, creation_mode=creation_mode).rstrip()
     _write_json(project.package_dir / "benchmark.json", manifest)
     (project.package_dir / "prompt.md").write_text(
         manifest["agent_prompt"] + "\n", encoding="utf-8"

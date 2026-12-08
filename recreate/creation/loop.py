@@ -142,6 +142,7 @@ class Creation:
                 raise ValueError("The next conditioning image differs from the verified game screenshot")
             plan = agent.plan_exploration(self.args, self.world, feedback, anchor, self.folder)
             observation = {"source": "game_render", "pose": feedback["frontier"],
+                           "objects": feedback["frontier_objects"],
                            "game_commit": self.state["accepted"][-1]["game_commit"], "exploration": plan}
         else:
             if self.args.fixture_video:
@@ -306,23 +307,26 @@ def main(argv):
     parser.add_argument("--matrix-vae-dir", default=os.getenv("MATRIX_GAME_VAE_DIR"))
     parser.add_argument("--matrix-python", default=os.getenv("MATRIX_GAME_PYTHON", "python"))
     parser.add_argument("--matrix-ssh", default=os.getenv("MATRIX_GAME_SSH"))
-    parser.add_argument("--latent-frames", type=int, default=15)
-    parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--video-retries", type=int, choices=[0, 1, 2], default=2)
+    parser.add_argument("--latent-frames", type=int)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--video-retries", type=int, choices=[0, 1, 2])
     args = parser.parse_args(argv)
     if args.idea_file:
         args.idea = args.idea_file.read_text(encoding="utf-8")
-    if args.latent_frames < 3 or args.latent_frames % 3 or not 0 <= args.seed <= 2**32 - 10:
-        parser.error("Use a positive multiple of three latent frames and a 32-bit seed")
     if action != "run" and not args.run_dir:
         parser.error("Specify --run-dir for an individual stage")
     root = (args.run_dir or project.WORK / "creation" /
             datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S-%f")).resolve()
     settings = root / "settings.json"
-    if settings.is_file():
+    saved = read_json(settings) if settings.is_file() else {}
+    for field, default in (("latent_frames", 15), ("seed", 42), ("video_retries", 2)):
+        if getattr(args, field) is None:
+            setattr(args, field, saved.get(field, default))
+    if args.latent_frames < 3 or args.latent_frames % 3 or not 0 <= args.seed <= 2**32 - 10:
+        parser.error("Use a positive multiple of three latent frames and a 32-bit seed")
+    if saved:
         if action == "run" and not args.resume:
             parser.error("Use --resume for an existing run")
-        saved = read_json(settings)
         args.idea = saved["idea"]
         args.fixture_video = saved["fixture_video"]
         args.rounds = args.rounds or saved["rounds"]
@@ -332,7 +336,8 @@ def main(argv):
         args.rounds = args.rounds or 3
         args.fixture_video = [str(Path(path).resolve(strict=True)) for path in args.fixture_video or []]
         root.mkdir(parents=True, exist_ok=True)
-        write_json(settings, {name: getattr(args, name) for name in ("idea", "rounds", "fixture_video")})
+        write_json(settings, {name: getattr(args, name) for name in
+                              ("idea", "rounds", "fixture_video", "latent_frames", "seed", "video_retries")})
     creation = Creation(args, root)
     if action == "status":
         project.emit(creation.state)

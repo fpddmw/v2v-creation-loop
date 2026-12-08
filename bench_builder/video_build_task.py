@@ -264,6 +264,14 @@ def instruction_for(contract: dict[str, Any], *, title: str, recording_id: str, 
     shots = len(contract.get("shot_list") or [])
     folder = recording_id.removeprefix("imported-")
     scope = _scope_lines(contract, non_game_types)
+    if contract.get("creation_delta"):
+        return (f"# Implement the generated target for {title}\n\n"
+                "The video proposes new content for an original browser game. Build the target's visible additions "
+                "and connect them at the shared landmark. Use inferred geometry only to complete a playable space "
+                "and omit the listed synthesis artifacts. Preserve the accepted world and its mechanics.\n\n"
+                "Read the frozen game_design.json and EVIDENCE.md under video_agent/analysis, and replay "
+                f"recordings/{recording_id}/ at its bound checkpoint. Use compare sheets to choose refinements.\n\n"
+                + _space_lines(contract) + "\n" + HOW_TO_WORK)
     if not cinematic:
         return (f"# Recreate \"{title}\" as a playable browser game\n\n"
                 "Build a browser game (three.js) that a viewer would mistake for this recording. Start exactly in "

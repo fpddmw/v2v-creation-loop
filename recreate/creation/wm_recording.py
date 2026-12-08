@@ -99,6 +99,7 @@ def install_recording(project, round_id, actions_path, motion, observation, earl
     checkpoint = {
         "id": checkpoint_id,
         "pose": observation.get("pose"),
+        "objects": sorted({obj.get("instance_id") or obj["type_id"] for obj in observation.get("objects", [])}),
         "description": (
             "Start at the original spawn" if round_id == 0 else
             f"Restore the accepted predecessor's exploration anchor and camera pose {observation['pose']}"

@@ -84,7 +84,12 @@ def verify_browser(game, round_dir, checkpoint, historical):
                     (actual["yaw_deg"] - expected["yaw_deg"] + 180) % 360 - 180
                 ) > 10):
                     raise ValueError(f"Checkpoint {entrance['id']} did not restore the accepted position and heading")
-                reports.append({"checkpoint": entrance["id"], "camera": actual})
+                probed = page.evaluate("window.__gbbSceneProbe()?.objects || []")
+                objects = {obj.get("instance_id") or obj["type_id"] for obj in probed}
+                missing = set(entrance.get("objects") or ()) - objects
+                if missing:
+                    raise ValueError(f"Checkpoint {entrance['id']} lost tagged landmarks: {sorted(missing)}")
+                reports.append({"checkpoint": entrance["id"], "camera": actual, "objects": sorted(objects)})
 
             page.locator("canvas:visible").first.click()
             start = _camera(page)
