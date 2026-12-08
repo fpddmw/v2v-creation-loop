@@ -171,6 +171,27 @@ def sliced_session(source: Path, destination: Path, start: float, end: float) ->
     return destination
 
 
+def game_tree_sha256(game_dir: Path | str) -> str:
+    """Deterministic SHA-256 over all game files (excluding git, verification, node_modules, caches)."""
+    root = Path(game_dir).resolve(strict=True)
+    tree = hashlib.sha256()
+    ignore_parts = {".git", ".godot", "verification", "verification-snapshots", "node_modules", ".DS_Store", "__pycache__"}
+    files = []
+    for path in root.rglob("*"):
+        if not path.is_file():
+            continue
+        rel_parts = path.relative_to(root).parts
+        if any(part in ignore_parts for part in rel_parts) or path.suffix == ".pyc":
+            continue
+        files.append(path)
+    files.sort(key=lambda p: p.relative_to(root).as_posix())
+    for path in files:
+        rel = path.relative_to(root).as_posix()
+        tree.update(rel.encode("utf-8") + b"\0")
+        tree.update(sha256_file(path).encode("ascii") + b"\0")
+    return tree.hexdigest()
+
+
 def _snapshot_receipt(snapshot: Path, out: Path) -> dict[str, Any]:
     tree = hashlib.sha256()
     files = []
@@ -505,6 +526,11 @@ def replay(
         "probe_log": str(out / PROBE_NAME) if (out / PROBE_NAME).is_file() else None,
         "spatial": spatial,
         **channels,
+        "receipt": {
+            "game_tree_sha256": game_tree_sha256(game),
+            "checkpoint": checkpoint,
+            "session_input_sha256": sha256_file(session / "input.jsonl"),
+        },
     }
     report["scorecard"] = _compute_scorecard(report, _previous_report(out, session.name, chosen_seconds))
     atomic_write_json(out / "report.json", report)
@@ -551,6 +577,12 @@ def controls(
     status = probe.get("status")
     failed_count = int(probe.get("failed") or 0)
     passed = status == "measured" and failed_count == 0
+    probe = dict(probe)
+    probe["receipt"] = {
+        "game_tree_sha256": game_tree_sha256(game),
+        "checkpoint": checkpoint,
+        "mode": mode,
+    }
     issues = [
         VerificationIssue(code=str(c.get("id") or "control_check"), message=str(c.get("note") or c))
         for c in probe.get("checks") or []
@@ -937,6 +969,13 @@ def seam(
         "views": views,
         **({"continuous_walk": continuous_walk} if continuous_walk is not None else {}),
         **({"interaction": interaction_report} if interaction_report is not None else {}),
+        "receipt": {
+            "game_tree_sha256": game_tree_sha256(game),
+            "checkpoint": ckpt["id"],
+            "historical_ids": [e.get("id") for e in historical],
+            "require_interaction": bool(require_interaction),
+            "required_interaction_key": required_interaction_key,
+        },
     }
     atomic_write_json(out / "seam_report.json", report)
     metrics: dict[str, Any] = {

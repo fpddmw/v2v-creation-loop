@@ -7,7 +7,7 @@ import json
 import sys
 from typing import Any, Sequence
 
-from v2v.cli import imagine_cmd, tripo_cmd, verify_cmd, vision_cmd, workspace_cmd
+from v2v.cli import imagine_cmd, loop_cmd, tripo_cmd, verify_cmd, vision_cmd, workspace_cmd
 from v2v.core import workspace
 
 
@@ -24,6 +24,7 @@ def build_parser() -> argparse.ArgumentParser:
     verify_cmd.register(sub.add_parser("verify", help="Browser replay, controls, look-fit, grade-match, and seam checks"))
     workspace_cmd.register(sub.add_parser("workspace", help="Init/inherit SDK workspace, compile trace, snapshot, deliver"))
     imagine_cmd.register(sub.add_parser("imagine", help="Action compilation, anchor image, and world-model rollout"))
+    loop_cmd.register(sub.add_parser("loop", help="Agent-Native creation loop stations (run, step, status, deliver)"))
     tripo_cmd.register(sub.add_parser("tripo", help="Optional Tripo3D asset generation tools"))
     doc = sub.add_parser("doctor", help="Check ffmpeg, GameGym, Playwright/WebGL, runtime SDK, and PBR cache")
     doc.set_defaults(handler=lambda _args: workspace.doctor())

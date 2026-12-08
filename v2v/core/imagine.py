@@ -222,8 +222,22 @@ def rollout(
     checkpoint: str | None = None,
     vae_dir: str | None = None,
     python_bin: str | None = None,
+    budget_file: Path | str | None = None,
 ) -> RolloutResult:
     """Execute one world-model rollout (`fixture`, `matrix-ssh`, `matrix-local`, or injected provider)."""
+    budget_path = Path(budget_file).resolve() if budget_file is not None else None
+    budget_data: dict[str, Any] | None = None
+    if budget_path is not None:
+        if not budget_path.is_file():
+            raise FileNotFoundError(f"Rollout budget file missing: {budget_path}")
+        budget_data = dict(read_json(budget_path))
+        used = int(budget_data.get("used") or 0)
+        max_rollouts = int(budget_data.get("max_rollouts") or 2)
+        if used >= max_rollouts:
+            raise RuntimeError(f"Rollout budget exhausted ({used}/{max_rollouts})")
+        budget_data["used"] = used + 1
+        atomic_write_json(budget_path, budget_data)
+
     resolved: WorldModelProvider
     if provider is not None:
         resolved = provider
@@ -244,6 +258,22 @@ def rollout(
         latent_frames=latent_frames,
         seed=seed,
     )
+    if budget_path is not None and budget_data is not None:
+        history = list(budget_data.get("history") or [])
+        history.append(
+            {
+                "attempt": budget_data["used"],
+                "provider": result.provider,
+                "model": result.model,
+                "seed": result.seed,
+                "latent_frames": result.latent_frames,
+                "video_path": str(result.video_path),
+                "out_dir": str(Path(out_dir).resolve()),
+            }
+        )
+        budget_data["history"] = history
+        atomic_write_json(budget_path, budget_data)
+
     atomic_write_json(
         Path(out_dir) / "rollout_result.json",
         {

@@ -73,6 +73,7 @@ def register(parser: argparse.ArgumentParser) -> None:
     p_roll.add_argument("--ssh", default=None)
     p_roll.add_argument("--latent-frames", type=int, default=15)
     p_roll.add_argument("--seed", type=int, default=42)
+    p_roll.add_argument("--budget", type=Path, default=None, help="Optional rollout budget ledger JSON")
     p_roll.set_defaults(
         handler=lambda a: (lambda r: {
             "video_path": str(r.video_path),
@@ -80,5 +81,16 @@ def register(parser: argparse.ArgumentParser) -> None:
             "model": r.model,
             "seed": r.seed,
             "latent_frames": r.latent_frames,
-        })(imagine.rollout(a.anchor, a.actions, a.out, fixture_video=a.fixture, ssh_host=a.ssh, latent_frames=a.latent_frames, seed=a.seed))
+        })(
+            imagine.rollout(
+                a.anchor,
+                a.actions,
+                a.out,
+                fixture_video=a.fixture,
+                ssh_host=a.ssh,
+                latent_frames=a.latent_frames,
+                seed=a.seed,
+                budget_file=a.budget,
+            )
+        )
     )

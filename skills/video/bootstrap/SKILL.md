@@ -20,7 +20,7 @@ Read these before authoring `brief.json`:
 - **Grounded landmarks**: anchor the composition with 1–2 readable architectural landmarks present in the active kit catalog (e.g., `wall_arched`, `pillar_decorated`, `torch_lit`) so Round 0 builds cleanly.
 - **Bounded visual complexity**: follow `STYLE.md` geometry, palette, and lighting limits—keep geometry chunkier and cleaner than photoreal film stills so Three.js builds match without visual collapse.
 - **No HUD or cuts**: zero UI bars, crosshairs, floating text, split screens, or montage borders.
-- **Role boundary**: NEVER write Three.js source files or call image/video model APIs directly; emit only the structured `WorldIntent` JSON (`brief.json`) for `imagine anchor`.
+- **Role boundary**: NEVER write Three.js source files (`index.html`). Inside a Round 0 Video Station session, write `brief.json` and run `./bin/v2v imagine anchor --brief <brief.json> --out <bootstrap_dir>` (passing `--source-image` if provided), inspect the generated `anchor.png`, then proceed directly to `skills/video/director/SKILL.md`.
 
 ## 3. Output (`brief.json`)
 Produce a valid JSON object matching `WorldIntent`:

@@ -24,5 +24,6 @@ Score each check discretely as **`pass` | `weak` | `fail`** (NEVER invent numeri
 - **Accept (`usable: true`)**: Continuity, Novelty, Geometry, and Buildability are non-`fail` (do NOT reject solely for minor lighting, exposure, or fog differences—Three.js lighting is adjustable).
   - Emit complete `CreationDelta`: `verdict`, `shared_landmarks`, `connection`, `visible_additions` (1–8 concrete items citing `frames`), `inferred_fill`, `ignored_artifacts`.
 - **Reject (`usable: false`)**: Any of the 4 checks is `fail` or `sanity.json` failed (`ok: false`).
-  - Consult `references/failure-diagnosis.md` and return: `usable: false`, `verdict`, `reason`, `failure_type`, `evidence_frames`, `retry_hint` (`{"motion_template": ..., "reduce_rotation": ..., "latent_frames": ..., "note": ...}`).
+  - Consult `references/failure-diagnosis.md` and produce structured failure fields: `usable: false`, `verdict`, `reason`, `failure_type`, `evidence_frames`, `retry_hint` (`{"motion_template": ..., "reduce_rotation": ..., "latent_frames": ..., "note": ...}`).
+  - Inside an autonomous Video Station with remaining budget (`used < max_rollouts` in `budget.json`), immediately apply `retry_hint` back in `video-director` to adjust `exploration_plan.json` and retry once; if the budget is exhausted (`used >= max_rollouts`), write the final rejected `delta.json` cleanly so the loop halts and preserves all evidence.
 - Never fabricate buildable objects not grounded in actual sampled frames.

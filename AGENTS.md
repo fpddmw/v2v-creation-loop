@@ -6,6 +6,7 @@
 
 - **`v2v/contracts/`** — Versioned data contracts (`Task`, `WorldState`, `ActionSchedule`, `ActionTrace`, `Checkpoint`, `CreationRoutes`, `Observation`, `VerificationResult`). Do not invent ad-hoc JSON schemas when a contract applies.
 - **`v2v/core/`** — Core Python API: `vision`, `verify`, `workspace`, `imagine`.
+- **`v2v/loop/`** — Agent-Native creation loop stations (`state`, `policies`, `agents`, `orchestrator`).
 - **`v2v/cli/` & `bin/v2v`** — Thin CLI adapter (`./bin/v2v <group> <cmd> ...` or `uv run python -m v2v ...`) emitting structured JSON to stdout.
 - **`v2v/providers/`** — Model Provider SDK (`WorldModelProvider`, `ImageGenProvider`, `Asset3DProvider`).
 - **`runtime/`** — Engine Runtime SDK (`runtime/threejs/` vendored Three.js + `render-kit` + `spatial.js` + `humanoid.js`, `runtime/godot/` reserved slot).

@@ -29,7 +29,15 @@ Read all available inputs before emitting `exploration_plan.json`:
 
 ## 3. Rules & Hard Boundaries
 - Never invent unsupported provider keys (NO `prompt`, `text_prompt`, or `extra_images` in `generation` for `matrix-game-2`).
-- Never author raw per-frame keyboard/mouse float arrays; `imagine compile-plan` compiles your selected primitive deterministically.
+- Never author raw per-frame keyboard/mouse float arrays; `./bin/v2v imagine compile-plan` compiles your selected primitive deterministically.
 - Never pre-design exact geometry hidden behind closed gates before Matrix-Game actually rolls out the opened view.
-- Never modify game source code or loop state files; emit only `ExplorationPlan` JSON (`v2v.exploration_plan.v1`).
+- Never modify game source code (`candidate/`, `accepted_game/`) or `run_state.json`.
 - On retry, read `failure_type` and `retry_hint` and adjust only the failing factor (e.g., switch to calmer template, set `reduce_rotation: true`, change `seed`, or verify `pre_interaction`).
+
+## 4. Autonomous Station Execution
+Inside an active Video Agent Station session, you own the full imagination-and-review cycle using `./bin/v2v`:
+1. Emit `exploration_plan.json` and verify it via `./bin/v2v imagine validate-plan --plan <json>`.
+2. If `anchor_policy == "capture_after_interaction"`, run `./bin/v2v verify capture-anchor --game <accepted_game> --checkpoint <frontier_id> --out <dir>` and inspect the rendered post-open `anchor.png` before spending a rollout slot.
+3. Run `./bin/v2v imagine compile-plan` and `./bin/v2v imagine rollout --budget <budget.json>` (the Python ledger strictly enforces max `2` rollouts per round).
+4. Inspect output via `./bin/v2v vision observe` and `./bin/v2v vision sanity` (plus optional `./bin/v2v vision sample` for closer inspection).
+5. Apply `skills/video/review/SKILL.md`: if usable, run `./bin/v2v workspace compile-trace` and write final `delta.json`; if unusable and budget remains, revise `exploration_plan.json` in this same session and retry once.
