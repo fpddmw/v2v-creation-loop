@@ -1,4 +1,0 @@
-node_modules/
-dist/
-# written by `tsc -b` on every build
-*.tsbuildinfo

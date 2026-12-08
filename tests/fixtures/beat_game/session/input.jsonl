@@ -1,6 +1,0 @@
-{"time_ns": 0, "seq": 0, "event": "key_press", "key": "d", "code": "KeyD", "repeat": false, "shift": false, "alt": false, "ctrl": false, "meta": false}
-{"time_ns": 21000000000, "seq": 1, "event": "key_release", "key": "d", "code": "KeyD", "repeat": false, "shift": false, "alt": false, "ctrl": false, "meta": false}
-{"time_ns": 22000000000, "seq": 2, "event": "key_press", "key": "e", "code": "KeyE", "repeat": false, "shift": false, "alt": false, "ctrl": false, "meta": false}
-{"time_ns": 22200000000, "seq": 3, "event": "key_release", "key": "e", "code": "KeyE", "repeat": false, "shift": false, "alt": false, "ctrl": false, "meta": false}
-{"time_ns": 23000000000, "seq": 4, "event": "key_press", "key": "d", "code": "KeyD", "repeat": false, "shift": false, "alt": false, "ctrl": false, "meta": false}
-{"time_ns": 85000000000, "seq": 5, "event": "key_release", "key": "d", "code": "KeyD", "repeat": false, "shift": false, "alt": false, "ctrl": false, "meta": false}

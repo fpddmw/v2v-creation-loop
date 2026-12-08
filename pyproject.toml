@@ -1,7 +1,7 @@
 [project]
-name = "recreate-aaa"
-version = "0.1.0"
-description = "Rebuild a playable browser game from a gameplay recording, with your own coding agent."
+name = "v2v"
+version = "0.2.0"
+description = "Clean shared Contracts, Runtime SDK, Model Providers, Core Python API, and Skills platform for visual-first 3D game creation."
 requires-python = ">=3.11"
 dependencies = [
     "certifi",
@@ -30,38 +30,3 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
-# Tests that come over with the pipeline's test files but test the harness, which Recreate-AAA does not carry
-# (tools/sync_from_bench.py: HARNESS). Their modules are stand-ins here, so these would only test the stand-ins.
-addopts = [
-    "--deselect=tests/test_render_kit.py::test_the_feature_is_a_builder_switch",   # acpx's option check
-    "--deselect=tests/test_video_agent_inventory.py::test_runner_continues_same_session_when_native_goal_finishes_before_inventory",
-    "--deselect=tests/test_video_agent_inventory.py::test_runner_repairs_missing_taxonomy_before_handoff_in_same_session",
-    # carried test files (tools/sync_from_bench.py CARRIED_TESTS): their tests of the harness, the build jobs and the
-    # harness runtime's completion review
-    "--deselect=tests/test_video_recreation.py::test_video_project_upload_clip_prepare_and_reprepare",
-    "--deselect=tests/test_independent_review.py::test_completion_hook_writes_review_rounds_and_feeds_back_until_confirmed",
-    "--deselect=tests/test_independent_review.py::test_completion_hook_reports_a_stalled_score_and_keeps_it_with_the_review",
-    "--deselect=tests/test_independent_review.py::test_reviewer_effort_suffix_becomes_the_claude_project_setting",
-    "--deselect=tests/test_independent_review.py::test_reviewer_reply_is_read_from_agent_messages",
-    "--deselect=tests/test_independent_review.py::test_reviewer_with_a_denied_permission_still_counts_when_the_turn_ended",
-    "--deselect=tests/test_independent_review.py::test_completion_hook_caps_reviewer_passes_with_contract_dependencies",
-    "--deselect=tests/test_independent_review.py::test_a_reviewer_that_cannot_be_read_is_asked_again_and_then_left_out",
-    "--deselect=tests/test_independent_review.py::test_a_reviewer_that_skips_rows_is_asked_again_for_just_those",
-    "--deselect=tests/test_independent_review.py::test_cross_window_requirements_need_all_evidence_and_retry_only_incomplete_rows[False]",
-    "--deselect=tests/test_independent_review.py::test_cross_window_requirements_need_all_evidence_and_retry_only_incomplete_rows[True]",
-    "--deselect=tests/test_independent_review.py::test_replay_fidelity_windows_left_to_the_moment_scores_are_not_asked_again",
-    "--deselect=tests/test_independent_review.py::test_the_review_is_saved_before_its_feedback_is_written",
-    "--deselect=tests/test_independent_review.py::test_one_reviewer_reads_the_scene_while_the_others_grade_and_an_interrupt_gets_the_scene_alone",
-    "--deselect=tests/test_builder_progress_tools.py::test_resume_includes_expanded_scope_without_changing_saved_tool_binding",
-    "--deselect=tests/test_builder_progress_tools.py::test_actual_builder_request_injection_and_resume[acpx-False-False-webgame]",
-    "--deselect=tests/test_builder_progress_tools.py::test_actual_builder_request_injection_and_resume[acpx-False-True-webgame]",
-    "--deselect=tests/test_builder_progress_tools.py::test_actual_builder_request_injection_and_resume[acpx-True-False-webgame]",
-    "--deselect=tests/test_builder_progress_tools.py::test_actual_builder_request_injection_and_resume[acpx-True-True-webgame]",
-    "--deselect=tests/test_builder_progress_tools.py::test_actual_builder_request_injection_and_resume[dsh-False-False-webgame]",
-    "--deselect=tests/test_builder_progress_tools.py::test_actual_builder_request_injection_and_resume[acpx-False-False-godot]",
-    "--deselect=tests/test_builder_progress_tools.py::test_acpx_resume_can_reuse_existing_mcp_config",
-    "--deselect=tests/test_builder_progress_tools.py::test_legacy_cli_publication_never_mutates_session_fingerprint",
-    "--deselect=tests/test_asset_pregen.py::test_lite_build_writes_the_asset_index_before_the_first_turn",
-    "--deselect=tests/test_replay_clock.py::test_time_moves_one_fixed_step_per_frame_and_waits_for_the_replay",
-    "--deselect=tests/test_replay_clock.py::test_a_review_carries_the_slowest_replay_clock_and_a_usage_limit_is_worded_as_a_pause",
-]

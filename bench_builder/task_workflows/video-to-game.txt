@@ -1,3 +1,0 @@
-# Video to Game
-video_footage
-task_inputs
