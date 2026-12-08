@@ -1,4 +1,6 @@
-"""The commands the recording-to-game skill runs: the build pipeline's own preparation, tools and checks.
+"""Recreate-AAA creation and recording workflows.
+
+    python -m recreate create --idea IDEA             create a game through visual imagination and real play
 
     python -m recreate doctor                         what this machine can do
     python -m recreate init NAME                      recreate.toml at the root: every question, unanswered ("?")
@@ -15,7 +17,7 @@
     python -m recreate serve                          the pipeline's pages: watch the work, and send work from them
     python -m recreate wait                           take what the pages send (inbox, done: recreate/inbox.py)
 
-No command starts an agent. The agent that runs them does the Video Agent's part (ANALYZE.md) and the builder's
+In the recording workflow, the commands prepare tools and jobs for an agent. The agent that runs them does the Video Agent's part (ANALYZE.md) and the builder's
 (BUILD.md) itself, with the pipeline's instructions and tools; a review's reviewers are its subagents. A button on the pages writes a request that the
 same agent takes with `wait`.
 

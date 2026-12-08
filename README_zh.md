@@ -32,6 +32,26 @@
   <sub>左边是原作，右边是复刻版，由同一份手柄输入驱动。点击观看带声音的完整宣传片。</sub>
 </p>
 
+## 从创意生成可玩的游戏
+
+`recreate create` 从文字简报开始。Codex 整理视觉意图，OpenAI Images 生成首张画面，Matrix-Game 2.0 Universal 根据画面和动作生成第一段视频。Harness 分析视频后才调用 Codex 创建游戏。后续轮次以通过回放验证的游戏截图为起点，在上一版源码上扩建。
+
+```sh
+uv sync --frozen --no-dev
+uv run python -m playwright install chromium
+uv run python -m recreate create --idea-file idea.md --rounds 3
+```
+
+运行前在环境里配置 `OPENAI_API_KEY`，并让 `codex login status` 显示已登录。Matrix-Game 使用官方 CUDA 环境与 Universal 权重。`MATRIX_GAME_DIR` 指向上游 `Matrix-Game-2` 目录，`MATRIX_GAME_CHECKPOINT` 指向 Universal checkpoint，`MATRIX_GAME_VAE_DIR` 指向含 `Wan2.1_VAE.pth` 的模型目录。若推理在另一台机器上，设置 `MATRIX_GAME_SSH` 为已配置好的 SSH 别名，并使用远端绝对路径。`MATRIX_GAME_PYTHON` 可指定对应环境的解释器。
+
+`--rounds 3` 会先创建 `G₀`，再尝试两轮扩建。每次运行保存到 `work/creation/`，其中 `design.json` 累积已验收的设计契约，`state.json` 记录当前阶段和最后通过的游戏版本。各轮目录保存实际推理输入、模型输出视频、抽帧证据、源码、回放和边界画面。`recreate create` 拒绝无法通过移动与返回检查的候选版本。
+
+完成后用静态文件服务器打开 CLI 打印的游戏目录。网页可直接使用 WASD 和鼠标，服务器只负责静态文件。
+
+```sh
+uv run python -m http.server 8000 --bind 127.0.0.1 --directory /path/to/round_002/game
+```
+
 ## 安装
 
 把这句话发给你的编码 agent（Claude Code、Codex、Cursor、Gemini CLI……）：

@@ -6,6 +6,7 @@ import importlib
 import sys
 
 COMMANDS = {
+    "create": ("recreate.creation.loop", "main"),        # visual-first game creation loop
     "doctor": ("recreate.doctor", "main"),
     "init": ("recreate.config", "init"),
     "check": ("recreate.config", "check"),
