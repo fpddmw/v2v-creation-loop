@@ -73,3 +73,101 @@ def test_tool_bridge_only_accepts_round_bound_native_tools(tmp_path, monkeypatch
         assert "error" in call_bridge(config, "creation-test", "unrelated_tool", {})
     assert seen == [("creation-test", "replay_compare", {"seconds": 5})]
     assert not config.exists()
+
+
+def test_creation_tools_deduplicates_video_reference_server(monkeypatch):
+    from recreate import tools
+
+    footage = {"name": "footage", "command": "python", "args": []}
+    video_ref = {"name": "video_reference", "command": "python", "args": []}
+    replay = {"name": "replay", "command": "python", "args": []}
+    monkeypatch.setattr(tools, "footage_server", lambda _name: footage)
+    monkeypatch.setattr(tools, "build_servers", lambda _name: [video_ref, replay])
+
+    monkeypatch.setattr(tools, "load", lambda _name: {"creation": {"round": 0}})
+    assert [s["name"] for s in tools.servers("c")] == ["footage", "replay"]
+
+    monkeypatch.setattr(tools, "load", lambda _name: {})
+    assert [s["name"] for s in tools.servers("normal")] == ["video_reference", "replay"]
+
+
+def test_creation_instruction_uses_recording_folder_not_imported_id():
+    from bench_builder.video_build_task import instruction_for
+
+    text = instruction_for(
+        {"creation_delta": {"connection": "door"}, "observable_requirements": [], "evidence": []},
+        title="Demo",
+        recording_id="imported-wm-r000",
+        duration=4.75,
+    )
+    assert "recordings/wm-r000/" in text
+    assert "recordings/imported-wm-r000/" not in text
+
+
+def test_short_creation_clip_scores_motion_check_with_min_bins_3():
+    from bench_builder import motion_track as mt
+
+    rows = [
+        {"t": i / 6.0, "pan": 0.05 if i >= 6 else 0.0, "tilt": 0.0, "expand": 0.04 if i >= 6 else 0.0,
+         "energy": 0.06 if i >= 6 else 0.0, "spread": 0.0, "confidence": 1.0, "change": 0.02, "cut": False}
+        for i in range(24)
+    ]
+    track = {"schema": mt.TRACK_SCHEMA, "fps": 6.0, "duration": 4.0, "rows": rows, "cuts": []}
+    assert mt.compare_motion(track, track)["score"] is None
+    scored = mt.compare_motion(track, track, min_bins=3)
+    assert isinstance(scored["score"], float) and 0.0 < scored["score"] <= 1.0
+
+
+def test_commit_game_is_idempotent_and_deduplicates_excludes(tmp_path):
+    from recreate.creation.loop import GENERATED, commit_game
+
+    game = tmp_path / "game"
+    game.mkdir()
+    (game / "index.html").write_text("<html></html>\n", encoding="utf-8")
+    first = commit_game(game, 0)
+    second = commit_game(game, 0)
+    assert first == second
+    lines = [
+        line for line in (game / ".git" / "info" / "exclude").read_text(encoding="utf-8").splitlines()
+        if line and not line.startswith("#")
+    ]
+    assert len(lines) == len(GENERATED)
+    assert len(set(lines)) == len(GENERATED)
+
+
+def test_verify_native_requires_satisfied_build_progress(tmp_path, monkeypatch):
+    import pytest
+    from recreate import building
+    from recreate.creation import play
+
+    candidate = tmp_path / "candidate"
+    candidate.mkdir()
+    round_dir = tmp_path / "round"
+    round_dir.mkdir()
+    monkeypatch.setattr(building, "progress", lambda _name: {
+        "passed": 0, "total": 2, "targetPercent": 100, "targetSatisfied": False, "runtimeSatisfied": False,
+        "runtimeChecks": [{"id": "startup", "status": "pending"}],
+    })
+    monkeypatch.setattr(play, "native_tool", lambda *_args, **_kwargs: (_ for _ in ()).throw(AssertionError("unexpected")))
+    with pytest.raises(ValueError, match="Native build progress is incomplete"):
+        play.verify_native(
+            {"candidate": candidate, "run": tmp_path},
+            {"name": "creation-test", "meta": {"duration_seconds": 4.75}, "checkpoint": {"id": "round-000-start"}},
+            round_dir,
+            [],
+        )
+
+
+def test_wm_recording_fallback_deduplicates_pointer_lock_and_carries_yaw():
+    scheduled = matrix_actions([
+        {"movement": "idle", "yaw": "right", "pitch": "still", "weight": 2},
+        {"movement": "forward", "yaw": "left", "pitch": "still", "weight": 2},
+    ], 15)
+    # Force fallback with empty confident samples and fractional scale via tiny yaw values
+    scheduled["mouse"] = [[0.0, 0.002] for _ in range(len(scheduled["mouse"]))]
+    events, basis = compile_trace(scheduled, 12, 57 / 12, {"sample_fps": 6, "samples": []})
+    assert basis == [{"start": 0.0, "end": 57 / 12, "source": "estimated_from_conditioning"}]
+    locks = [event for event in events if event["event"] == "pointer_lock"]
+    assert len(locks) == 1
+    moves = [event for event in events if event["event"] == "mouse_move"]
+    assert len(moves) >= 1 and sum(event["dx"] for event in moves) > 0

@@ -56,12 +56,23 @@ def commit_game(game, round_id):
     if not (game / ".git").is_dir():
         agent.git(game, "init", "-q")
     exclude = game / ".git" / "info" / "exclude"
-    with exclude.open("a", encoding="utf-8") as stream:
-        stream.write("\n" + "\n".join(GENERATED) + "\n")
+    existing = set(exclude.read_text(encoding="utf-8").splitlines()) if exclude.is_file() else set()
+    missing = [pattern for pattern in GENERATED if pattern not in existing]
+    if missing:
+        with exclude.open("a", encoding="utf-8") as stream:
+            stream.write("\n" + "\n".join(missing) + "\n")
     agent.git(game, "add", "--all")
     changed = agent.git(game, "diff", "--cached", "--name-only").splitlines()
     if not any(path.endswith((".html", ".js", ".mjs", ".css")) and not path.startswith("lib/render-kit/")
                for path in changed):
+        try:
+            subject = agent.git(game, "log", "-1", "--pretty=%s")
+            head = agent.git(game, "rev-parse", "HEAD")
+        except Exception:
+            subject = ""
+            head = ""
+        if subject == f"Accept creation round {round_id}" and head:
+            return head
         raise ValueError("Candidate has no new playable source changes")
     agent.git(game, "-c", "user.name=Recreate Creation", "-c", "user.email=creation@localhost",
               "commit", "-qm", f"Accept creation round {round_id}")
@@ -82,9 +93,15 @@ position and heading for existing entrances and the new seam; named starts are f
 Install native installSceneProbe and installTopDownProbe on the actual Three.js scene and camera; tag
 distinctive objects with tagObject. In creation_routes.json put two arrays, outbound and return_path.
 Each entry is {{"keys":["KeyW"],"ms":500,"dx":0,"dy":0}} with ordinary key holds and mouse pixel deltas.
-Start the outbound route at the current checkpoint and end at the edge to explore next. Make the two
-legs traverse the new content and return to the old side with normal collision. Keep existing geometry,
-spawns, and checkpoints. Use native replay_compare, look_fit, controls_check and progress tools to iterate.
+Start the outbound route at the current checkpoint and end at the edge to explore next. At the end of
+outbound, face the unexplored frontier while keeping at least one tagObject-tagged landmark clearly
+visible in the camera view as the shared seam for the next round. Make the two legs traverse the new
+content and return to the old side with normal collision. On extension rounds (round > 0), keep the
+continuous walkable path from normal spawn through earlier areas into the new area unobstructed (or
+include an explicit continuous from_spawn array in creation_routes.json using normal WASD+mouse).
+Keep existing geometry, spawns, and checkpoints. Use native replay_compare, look_fit, controls_check
+and progress tools to iterate, and call update_progress before finishing so every round requirement ID
+is marked passed and runtime_checks (startup, core_controls, main_flow, terminal_transition) are passed.
 """
 
 
@@ -244,7 +261,10 @@ class Creation:
         self.mark("verify")
         native = read_json(self.folder / "native.json")
         prepared = {key: Path(value) for key, value in read_json(self.folder / "workspace.json").items()}
-        feedback = verify_native(prepared, native, self.folder, self.world["checkpoints"])
+        historical_routes = [
+            place["outbound"] for place in self.world["world_state"].get("places", []) if place.get("outbound")
+        ]
+        feedback = verify_native(prepared, native, self.folder, self.world["checkpoints"], historical_routes)
         game = prepared["candidate"]
         commit = commit_game(game, self.round_id)
         feedback.update(game_commit=commit, native_task=native["name"], native_run=str(prepared["run"]))
@@ -252,8 +272,11 @@ class Creation:
         self.world["checkpoints"].append(native["checkpoint"])
         additions = read_json(self.folder / "game_design.json")["creation_delta"]
         self.world["world_state"]["features"].extend(additions["visible_additions"])
-        self.world["world_state"]["places"].append({"round": self.round_id, "connection": additions["connection"],
-                                                    "start": feedback["starting_pose"], "frontier": feedback["frontier"]})
+        self.world["world_state"]["places"].append({
+            "round": self.round_id, "connection": additions["connection"],
+            "start": feedback["starting_pose"], "frontier": feedback["frontier"],
+            "outbound": feedback["outbound"],
+        })
         accepted = {"round": self.round_id, "game_commit": commit, "native_task": native["name"],
                     "candidate": str(game), "scorecard": feedback["scorecard"]}
         data = project.load(native["name"])
@@ -276,7 +299,10 @@ class Creation:
     def run(self):
         self.init()
         while self.round_id < self.args.rounds:
-            if not (self.folder / "workspace.json").is_file() or self.state["stage"] not in {"built", "verify"}:
+            if (self.state["stage"] in {"failed", "repair"} and (self.folder / "workspace.json").is_file()
+                    and self.state.get("failed_stage") in {"verify", "repair", None}):
+                self.build(repair=bool(self.state.get("error")))
+            elif not (self.folder / "workspace.json").is_file() or self.state["stage"] not in {"built", "verify"}:
                 self.build()
             try:
                 self.verify()

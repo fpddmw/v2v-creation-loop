@@ -270,7 +270,7 @@ def instruction_for(contract: dict[str, Any], *, title: str, recording_id: str, 
                 "and connect them at the shared landmark. Use inferred geometry only to complete a playable space "
                 "and omit the listed synthesis artifacts. Preserve the accepted world and its mechanics.\n\n"
                 "Read the frozen game_design.json and EVIDENCE.md under video_agent/analysis, and replay "
-                f"recordings/{recording_id}/ at its bound checkpoint. Use compare sheets to choose refinements.\n\n"
+                f"recordings/{folder}/ at its bound checkpoint. Use compare sheets to choose refinements.\n\n"
                 + _space_lines(contract) + "\n" + HOW_TO_WORK)
     if not cinematic:
         return (f"# Recreate \"{title}\" as a playable browser game\n\n"

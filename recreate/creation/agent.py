@@ -134,14 +134,17 @@ def build(args, prepared, round_dir, native, failure=""):
     candidate = prepared["candidate"]
     with serve_tools(name, prepared["run"] / "agent") as bridge:
         tool = tool_command(name, bridge)
+        images = [path for path in (round_dir / "anchor.png", native["sheet"]) if path.is_file()]
         prompt = f"""
 Read {prepared['prompt']} and {project_instructions(name)} for your native workspace and tool bindings.
-Your working directory is {candidate}. The creation instructions at the end of the native prompt specify
-this round's checkpoint, creative delta, and return route. Build the real game and use the bound tool CLI
-in an inner loop. Run replay_compare against the generated recording, inspect its sheets, fit lighting via
-createLook and look_fit, run controls_check, and record verified requirement IDs with update_progress.
-Use actual output to fix problems, then replay again if needed. Use the full command prefix below so browser
-tools run through the round's host bridge. The prefix in the upstream instructions is the manual form.
+Your working directory is {candidate}. Attached images: first (when present) is the full-resolution
+conditioning anchor (anchor.png), and second is the timestamped native evidence sheet. The creation
+instructions at the end of the native prompt specify this round's checkpoint, creative delta, and return
+route. Build the real game and use the bound tool CLI in an inner loop. Run replay_compare against the
+generated recording, inspect its sheets, fit lighting via createLook and look_fit, run controls_check, and
+record verified requirement IDs with update_progress. Use actual output to fix problems, then replay again
+if needed. Use the full command prefix below so browser tools run through the round's host bridge. The
+prefix in the upstream instructions is the manual form.
 
 Standalone game files and local assets ship. Import Three.js through the render-kit shim or its local
 bundled module. Keep node_modules and the development runtime out of shipped game imports.
@@ -151,7 +154,7 @@ Example: {tool} replay_compare '{{"seconds":5,"every_seconds":2}}'
 Previous verification findings: {failure or "first attempt"}
 """.strip()
         codex(args, prompt, candidate, round_dir / "build.log", writable=True,
-              extra_dirs=[prepared["run"]], replay_network=True, images=[native["sheet"]])
+              extra_dirs=[prepared["run"]], replay_network=True, images=images)
 
 
 def project_instructions(name):

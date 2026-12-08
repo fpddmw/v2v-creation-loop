@@ -54,12 +54,16 @@ def prepare_round(name, video, actions, observation, world, round_id, attempt_di
                        depth=False, height=300)
     motion = native_tool(name, "measure_camera_motion", video=video_id, start_seconds=0, end_seconds=min(30, seconds))
     write_json(package.analysis_dir / "creation_measurements.json", {"sample": sampled, "view": view, "motion": motion})
-    write_json(package.analysis_dir / "motion_track.json", {
-        "fps": motion["sample_fps"],
-        "rows": [{"t": at, "pan": yaw / motion["hfov_deg"], "tilt": pitch / motion["hfov_deg"],
-                  "confidence": int(confident)}
-                 for at, yaw, pitch, confident in motion["samples"]],
-    })
+    from bench_builder.source_tracks import save_source_tracks
+
+    save_source_tracks(source.clip.path, package.analysis_dir, video_id)
+    if not (package.analysis_dir / "motion_track.json").is_file():
+        write_json(package.analysis_dir / "motion_track.json", {
+            "fps": motion["sample_fps"],
+            "rows": [{"t": at, "pan": yaw / motion["hfov_deg"], "tilt": pitch / motion["hfov_deg"],
+                      "confidence": int(confident)}
+                     for at, yaw, pitch, confident in motion["samples"]],
+        })
     recording_id, checkpoint = install_recording(
         source, round_id, actions, motion, observation, world["checkpoints"], fixture=fixture,
     )

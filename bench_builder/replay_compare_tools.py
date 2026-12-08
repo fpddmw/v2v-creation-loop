@@ -380,7 +380,7 @@ HOW_TO_READ = (
 
 
 def channel_checks(reference: Path | None, candidate: Path, audio_log: Path, offset: float, seconds: float,
-                   trace: Path | None = None) -> dict:
+                   trace: Path | None = None, *, min_motion_bins: int | None = None) -> dict:
     """What still frames cannot show, measured the same way on both videos: how the picture moves
     (``motion_check``) and what the build sounds like (``audio_check``). Used by the builder's
     ``replay_compare`` and by the independent review. A channel with nothing to compare is left out;
@@ -395,7 +395,8 @@ def channel_checks(reference: Path | None, candidate: Path, audio_log: Path, off
 
         build = motion_track.measure_motion(candidate, start=max(0.0, offset), end=offset + seconds, fps=MOTION_FPS)
         source = motion_track.measure_motion(reference, start=0.0, end=float(seconds), fps=MOTION_FPS)
-        checks["motion_check"] = motion_track.compare_motion(source, build, offset=-max(0.0, offset))
+        compare_kwargs = {"min_bins": min_motion_bins} if min_motion_bins is not None else {}
+        checks["motion_check"] = motion_track.compare_motion(source, build, offset=-max(0.0, offset), **compare_kwargs)
         if trace is not None and Path(trace).is_file():
             from bench_builder import input_response
 
@@ -1098,8 +1099,13 @@ class ReplayCompareService:
         spatial = self._spatial(out / PROBE_NAME)
         layouts = self._layouts(out)
         rooms = self._rooms(samples, out)
+        try:
+            session_meta = json.loads((session / "session_metadata.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            session_meta = {}
+        min_motion_bins = 3 if ((session_meta.get("source") or {}).get("creation_origin") and seconds < 6) else None
         channels = channel_checks(reference_video(session), candidate_video, out / AUDIO_LOG_NAME, offset, seconds,
-                                  trace=session / "input.jsonl")
+                                  trace=session / "input.jsonl", min_motion_bins=min_motion_bins)
         from bench_builder.gamepad_replay import session_gamepad
 
         report = {

@@ -53,6 +53,8 @@ def servers(name: str) -> list[dict[str, Any]]:
     if built and not load(name).get("creation"):
         return built
     footage = footage_server(name)
+    if footage and built:
+        built = [server for server in built if server.get("name") != "video_reference"]
     return ([footage] if footage else []) + built
 
 

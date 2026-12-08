@@ -32,9 +32,9 @@ def _navigate(page, url, checkpoint=None):
     return _camera(page)
 
 
-def _walk(page, leg):
-    if not isinstance(leg, list) or not 1 <= len(leg) <= 20:
-        raise ValueError("Each seam leg needs one to twenty input commands")
+def _walk(page, leg, *, max_steps: int = 20):
+    if not isinstance(leg, list) or not 1 <= len(leg) <= max_steps:
+        raise ValueError(f"Each seam leg needs one to {max_steps} input commands")
     for action in leg:
         keys = action["keys"]
         milliseconds = action["ms"]
@@ -57,7 +57,7 @@ def _walk(page, leg):
     return _camera(page)
 
 
-def verify_browser(game, round_dir, checkpoint, historical):
+def verify_browser(game, round_dir, checkpoint, historical, historical_routes=()):
     from playwright.sync_api import sync_playwright
 
     reports = []
@@ -65,6 +65,7 @@ def verify_browser(game, round_dir, checkpoint, historical):
     route = read_json(game / "creation_routes.json")
     if not all(key in route for key in ("outbound", "return_path")):
         raise ValueError("creation_routes.json must describe an outbound and return path")
+    continuous_walk = None
     with _serve(game) as url, sync_playwright() as playwright:
         browser = _launch_chromium(playwright, headless=True, display=None, kiosk=False)
         context = _new_isolated_context(browser, viewport={"width": 640, "height": 352}, device_scale_factor=1)
@@ -102,6 +103,12 @@ def verify_browser(game, round_dir, checkpoint, historical):
             if before == after:
                 raise ValueError("The rendered view did not change while traversing the seam")
             shot = page.evaluate("window.__gbbSceneProbe()")
+            frontier_objects = [obj for obj in (shot or {}).get("objects", []) if obj.get("visible", True)]
+            if not frontier_objects:
+                raise ValueError(
+                    "The outbound frontier view shows no tagged landmark (tagObject); keep at least one "
+                    "visible shared landmark in frame at the seam for the next round"
+                )
             overhead = page.evaluate(
                 "(centre) => window.__gbbTopDown?.({centre, size_m: 30, pixels: 512})", frontier["position"],
             )
@@ -117,24 +124,65 @@ def verify_browser(game, round_dir, checkpoint, historical):
                 page.screenshot(path=view)
                 views.append(view.name)
             page.evaluate("window.__gbbMouseMove(-180, 0)")
+            page.evaluate("() => new Promise(requestAnimationFrame)")
             returned = _walk(page, route["return_path"])
             if dist(start["position"], returned["position"]) > 1.4:
                 raise ValueError("The return route did not reach the old side of the seam")
+            if historical:
+                continuous_spawn = _navigate(page, url)
+                page.locator("canvas:visible").first.click()
+                continuous_leg = route.get("from_spawn") or (
+                    [cmd for leg in historical_routes for cmd in leg] + route["outbound"]
+                )
+                continuous_end = _walk(page, continuous_leg, max_steps=60)
+                goal_distance = dist(continuous_spawn["position"], frontier["position"])
+                end_distance = dist(continuous_end["position"], frontier["position"])
+                if dist(continuous_spawn["position"], continuous_end["position"]) < 1.5 or end_distance > max(
+                    3.5, 0.25 * goal_distance
+                ):
+                    raise ValueError(
+                        "Walking continuously from normal spawn did not reach the new frontier "
+                        f"(distance {end_distance:.2f} m to frontier); keep prior routes unobstructed or "
+                        "supply a continuous from_spawn route in creation_routes.json"
+                    )
+                continuous_walk = {
+                    "start": continuous_spawn,
+                    "end": continuous_end,
+                    "target_frontier": frontier["position"],
+                    "distance_to_frontier_m": round(end_distance, 3),
+                }
             if errors:
                 raise ValueError("Browser runtime errors: " + "; ".join(errors[:5]))
         finally:
             context.close()
             browser.close()
-    return {
+    feedback = {
         "checkpoint_probes": reports, "starting_pose": start, "frontier": frontier, "returned_pose": returned,
-        "frontier_objects": (shot or {}).get("objects", []), "observation": anchor.name,
+        "outbound": route["outbound"], "frontier_objects": frontier_objects, "observation": anchor.name,
         "observation_sha256": sha256(anchor), "views": views,
     }
+    if continuous_walk is not None:
+        feedback["continuous_walk"] = continuous_walk
+    return feedback
 
 
-def verify_native(prepared, native, round_dir, historical):
+def verify_native(prepared, native, round_dir, historical, historical_routes=()):
+    from recreate import building
+
     name = native["name"]
     game = prepared["candidate"]
+    progress_record = building.progress(name) or {}
+    if not (progress_record.get("targetSatisfied") and progress_record.get("runtimeSatisfied")):
+        runtime = ", ".join(
+            f"{item.get('id')}={item.get('status')}" for item in (progress_record.get("runtimeChecks") or [])
+        ) or "none"
+        raise ValueError(
+            "Native build progress is incomplete "
+            f"(passed {progress_record.get('passed', 0)}/{progress_record.get('total', 0)}, "
+            f"target {progress_record.get('targetPercent', 100)}%, runtimeChecks: {runtime}); "
+            "call update_progress with verified requirement IDs and passing startup, core_controls, "
+            "main_flow, and terminal_transition runtime_checks"
+        )
     # A standard replay must produce the actual candidate capture and side-by-side sheets.
     compare = native_tool(name, "replay_compare", seconds=max(5, min(30, ceil(native["meta"]["duration_seconds"]))),
                           every_seconds=2)
@@ -149,7 +197,7 @@ def verify_native(prepared, native, round_dir, historical):
     write_json(round_dir / "controls_check.json", controls)
     if not (controls.get("self_check") or {}).get("playable"):
         raise ValueError("Native controls_check found no playable controls at spawn")
-    feedback = verify_browser(game, round_dir, native["checkpoint"], historical)
+    feedback = verify_browser(game, round_dir, native["checkpoint"], historical, historical_routes)
     replay = project_path(prepared["run"], compare["candidate_video"])
     if not replay.is_file():
         raise ValueError(f"The native candidate replay is missing: {replay}")

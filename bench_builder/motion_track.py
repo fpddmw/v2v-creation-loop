@@ -750,7 +750,7 @@ def _worst(aligned: Mapping[str, Any]) -> list[dict[str, Any]]:
     return worst[:MAX_WORST]
 
 
-def compare_motion(reference: dict, build: dict, offset: float = 0.0) -> dict:
+def compare_motion(reference: dict, build: dict, offset: float = 0.0, *, min_bins: int = MIN_BINS) -> dict:
     """Compare two motion tracks in one-second bins; ``build`` time + ``offset`` = ``reference`` time.
 
     The score is composed as HOW_TO_READ says: five agreements (pan, expand, energy, still, cuts), each
@@ -762,15 +762,15 @@ def compare_motion(reference: dict, build: dict, offset: float = 0.0) -> dict:
     has none), still_mismatch_share (bins where one side is still while the other moves), best_lag (how
     many seconds late the build would have to be read to score best, within 1 s) with score_at_best_lag,
     up to 8 ``worst`` spans in reference seconds, worst first, and how_to_read.
-    With fewer than 5 comparable seconds: {"score": None, "reason": ...}.
+    With fewer than ``min_bins`` (default 5) comparable seconds: {"score": None, "reason": ...}.
     """
     result: dict[str, Any] = {"schema": COMPARE_SCHEMA, "offset": round(float(offset), 3)}
     aligned = _aligned(reference, build, float(offset))
     compared = int(aligned["valid"].sum()) if aligned else 0
-    if compared < MIN_BINS:
+    if compared < min_bins:
         return {**result, "score": None,
                 "reason": f"too little to compare: {compared} s measured on both sides at this offset, "
-                          f"need {MIN_BINS} s", "how_to_read": HOW_TO_READ}
+                          f"need {min_bins} s", "how_to_read": HOW_TO_READ}
     ref, cand, valid = aligned["ref"], aligned["build"], aligned["valid"]
     parts = _parts(aligned)
     baselines, calibration = _baselines(reference)
@@ -781,7 +781,7 @@ def compare_motion(reference: dict, build: dict, offset: float = 0.0) -> dict:
     best_lag, best_score = 0.0, _score(parts, baselines)
     for index in range(-round(MAX_LAG / step), round(MAX_LAG / step) + 1):
         shifted = _aligned(reference, build, float(offset) - index * step) if index else None
-        if shifted is not None and int(shifted["valid"].sum()) >= MIN_BINS:
+        if shifted is not None and int(shifted["valid"].sum()) >= min_bins:
             score = _score(_parts(shifted), baselines)
             if score > best_score + 1e-9:
                 best_lag, best_score = index * step, score

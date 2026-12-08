@@ -36,6 +36,7 @@ def compile_trace(actions, fps, duration, motion):
             spans.append((start / fps, frame / fps))
             start = None
     basis = []
+    pointer_locked = False
     for left, right in spans:
         confident = [
             (time, yaw, pitch) for time, yaw, pitch, usable in motion.get("samples", [])
@@ -49,19 +50,34 @@ def compile_trace(actions, fps, duration, motion):
                 for time, yaw, pitch in confident
             ]
             control = [{"start": left, "end": right, "camera": "mouse"}]
-            events.extend(inferred_input.trace(
+            traced = inferred_input.trace(
                 {"controls": {}, "mouse_deg_per_px": MOUSE_DEG_PER_PX, "control": control},
                 {"rows": sample_rows, "fps": sample_fps}, 60,
-            ))
+            )
+            for item in traced:
+                if item.get("event") == "pointer_lock":
+                    if pointer_locked:
+                        continue
+                    pointer_locked = True
+                events.append(item)
         else:
             basis.append({"start": left, "end": right, "source": "estimated_from_conditioning"})
-            events.append({"time_ns": round(left * 1e9), "event": "pointer_lock", "locked": True})
+            if not pointer_locked:
+                events.append({"time_ns": round(left * 1e9), "event": "pointer_lock", "locked": True})
+                pointer_locked = True
             scale = FALLBACK_DEG_PER_MODEL_UNIT / MOUSE_DEG_PER_PX
+            carry_x = carry_y = 0.0
             for frame in range(round(left * fps), round(right * fps)):
                 pitch, yaw = mouse[frame]
-                events.append({"time_ns": round(frame * 1e9 / fps), "event": "mouse_move",
-                               "dx": round(yaw * scale), "dy": round(-pitch * scale),
-                               "buttons": 0, "button_mask": 0, "pointer_locked": True})
+                carry_x += yaw * scale
+                carry_y += -pitch * scale
+                dx, dy = round(carry_x), round(carry_y)
+                if dx or dy:
+                    carry_x -= dx
+                    carry_y -= dy
+                    events.append({"time_ns": round(frame * 1e9 / fps), "event": "mouse_move",
+                                   "dx": dx, "dy": dy,
+                                   "buttons": 0, "button_mask": 0, "pointer_locked": True})
     events.sort(key=lambda row: (row["time_ns"], 0 if row["event"] == "pointer_lock" else 1))
     for seq, event in enumerate(events):
         event["seq"] = seq
