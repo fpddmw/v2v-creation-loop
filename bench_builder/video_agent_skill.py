@@ -13,6 +13,8 @@ SKILL_SOURCE = Path(__file__).resolve().parents[1] / "skills" / SKILL_NAME
 
 
 WIKI_SECTION = "## Wiki research\n"
+CINEMATIC_SECTION = "## Cinematic sources (trailers and other edited footage)\n"
+INPUT_TIMELINE_SECTION = "## Input timeline (gameplay footage without recorded inputs)\n"
 
 
 def without_section(skill: str, heading: str) -> str:
@@ -32,7 +34,8 @@ def _wiki_enabled(package_dir: Path) -> bool:
     return isinstance(config, dict) and config.get("enabled") is True
 
 
-def snapshot_skill(analysis_dir: Path, codex_home: Path, run_dir: Path, *, native_codex: bool = True) -> Path:
+def snapshot_skill(analysis_dir: Path, codex_home: Path, run_dir: Path, *, native_codex: bool = True,
+                   creation_mode: bool = False) -> Path:
     """Retain a fresh job's exact skill, registered natively when using Codex."""
     target = (codex_home if native_codex else run_dir) / "skills" / SKILL_NAME
     if target.exists():
@@ -46,6 +49,9 @@ def snapshot_skill(analysis_dir: Path, codex_home: Path, run_dir: Path, *, nativ
         text = without_skill_section(text)
     if not _wiki_enabled(analysis_dir.parent):
         text = without_section(text, WIKI_SECTION)   # a job without Wiki research is not told about it
+    if creation_mode:
+        text = without_section(text, CINEMATIC_SECTION)
+        text = without_section(text, INPUT_TIMELINE_SECTION)
     if text != original:
         skill.write_text(text, encoding="utf-8")
     files = {p.relative_to(target).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()

@@ -9885,6 +9885,8 @@ def agent_harness_prompt_text(
     node_version: str = "",
     dependencies: Mapping[str, str] | None = None,
     independent_review: bool = False,
+    creation_mode: bool = False,
+    continuation_candidate: bool = False,
 ) -> str:
     """Return the complete prompt passed to the selected Agent Harness.
 
@@ -9903,40 +9905,55 @@ def agent_harness_prompt_text(
     if task.development_inputs is not None:
         instruction = task.development_inputs / "files" / "instruction.md"
         prompt = instruction.read_text(encoding="utf-8") if instruction.exists() else ""
+        is_godot = task.engine.casefold() == "godot"
+        gdignore_note = " and preserve .gdignore files" if is_godot else ""
         prompt += (
             "\n\nBuild the game in the current writable project. GAMEPLAY.md contains the supplied "
             "instruction. The complete development input package is in reference_screenshots/. "
             "Inspect its file list; only the recordings, screenshots, and documents present there "
             "are supplied for this experiment. Assets from its assets/ directory are also copied "
             "into the project. Do not embed inspection screenshots as game assets. "
-            "Keep screenshots you generate in candidate_screenshots/ and preserve .gdignore files. "
+            f"Keep screenshots you generate in candidate_screenshots/{gdignore_note}. "
             "Inspect the supplied files before implementation. If only videos are supplied, "
             "you may extract frames into verification/reference-frames/ for visual inspection. "
             "Selected complete recording sessions may include ground-truth input traces and metadata. Hidden evaluation rubrics are not supplied. "
         )
-        from bench_builder.checkpoints import INSTRUCTIONS as checkpoint_instructions
-        prompt += checkpoint_instructions
+        from bench_builder import checkpoints
+        prompt += checkpoints.instructions_for(task.engine)
         prompt += ("Use Godot GDScript with the Compatibility renderer and retain project.godot. "
-                   if task.engine == "godot" else "Produce a static web game in dist/, build/, or the project root. ")
+                   if is_godot else "Produce a static web game in dist/, build/, or the project root. ")
         if browser_broker_available:
-            prompt += ("Export Godot to a temporary web directory before browser inspection. " if task.engine == "godot" else "")
+            prompt += ("Export Godot to a temporary web directory before browser inspection. " if is_godot else "")
             prompt += "For candidate screenshots use .runtime/chromium-broker/gbb-screenshot current.png --project <directory-containing-index.html>. The project directory must be inside this workspace. Use --click X,Y and --key ArrowLeft for bounded verification inputs. The command writes to candidate_screenshots/. This is a browser capture tool, not a native Godot window capture tool. "
             prompt += ("Never kill or restart browser processes by name (pkill/killall chrome, chromium or playwright): "
                        "the screenshot broker is shared and the run is rejected if it dies. Close only processes you started yourself. ")
+        if not creation_mode:
+            prompt += (
+                "Read game_design.json before reporting checks; preserve its requirement IDs. "
+                "If it contains only recreate-game, requirement progress is 0% or 100%; "
+                "runtime checks remain separate. "
+            )
         prompt += (
-            "Read game_design.json before reporting checks; preserve its requirement IDs. "
-            "If it contains only recreate-game, requirement progress is 0% or 100%; "
-            "runtime checks remain separate. A fresh experiment starts from a minimal engine scaffold, "
-            "not the original game's source. The supplied reference directory is removed after the agent stops "
-            "and restored from frozen inputs on continuation. Generated inspection screenshots are disposable.\n"
+            "This workspace inherits the accepted game from the previous round; extend it in place and "
+            "preserve its existing world, spawn, and checkpoints. "
+            if continuation_candidate else
+            "A fresh experiment starts from a minimal engine scaffold, not the original game's source. "
         )
-        prompt += _player_control_mode_prompt(autoplay_demo)
-        return (_shell_goal_prompt_text(prompt, build_round=build_round, continuation=build_round > 1,
-                                        completion_threshold_percent=completion_threshold_percent,
-                                        progress_tools_available=progress_tools_available,
-                                        independent_review=independent_review)
-                if goal_mode else prompt + _build_completion_prompt(completion_threshold_percent, progress_tools_available=progress_tools_available,
-                                                                    independent_review=independent_review))
+        prompt += "The supplied reference directory is removed after the agent stops and restored from frozen inputs on continuation. Generated inspection screenshots are disposable.\n"
+        prompt += _player_control_mode_prompt(autoplay_demo, engine=task.engine)
+        if goal_mode:
+            return _shell_goal_prompt_text(
+                prompt, build_round=build_round, continuation=build_round > 1,
+                completion_threshold_percent=completion_threshold_percent,
+                progress_tools_available=progress_tools_available,
+                independent_review=independent_review,
+            )
+        if creation_mode and not progress_tools_available:
+            return prompt
+        return prompt + _build_completion_prompt(
+            completion_threshold_percent, progress_tools_available=progress_tools_available,
+            independent_review=independent_review,
+        )
     prompt = agent_prompt_text(task)
     design_prompt = public_design_prompt_text(task)
     if mode == "lite":
@@ -9967,7 +9984,7 @@ def agent_harness_prompt_text(
             design_prompt=design_prompt,
             browser_broker_available=browser_broker_available,
         )
-        prompt += _player_control_mode_prompt(autoplay_demo)
+        prompt += _player_control_mode_prompt(autoplay_demo, engine=task.engine)
         if goal_mode:
             prompt = _shell_goal_prompt_text(
                 prompt,
@@ -9988,7 +10005,7 @@ def agent_harness_prompt_text(
     return _with_public_design_prompt(prompt, design_prompt)
 
 
-def _player_control_mode_prompt(autoplay_demo: bool) -> str:
+def _player_control_mode_prompt(autoplay_demo: bool, *, engine: str | None = None) -> str:
     if autoplay_demo:
         return (
             "\n\n## Player control mode\n\n"
@@ -9997,6 +10014,10 @@ def _player_control_mode_prompt(autoplay_demo: bool) -> str:
             "Manual controls must remain available, and the demo must not disguise scripted "
             "actions as user input.\n"
         )
+    test_runner = (
+        "browser automation" if engine is not None and engine.casefold() != "godot"
+        else "browser automation or Godot test scripts"
+    )
     return (
         "\n\n## Player control mode\n\n"
         "Autoplay demo is disabled in the delivered game. Do not synthesize or automate actions that belong to the "
@@ -10006,7 +10027,7 @@ def _player_control_mode_prompt(autoplay_demo: bool) -> str:
         "normal world simulation may still advance autonomously.\n\n"
         "This restriction concerns delivered game behavior, not testing. You are explicitly "
         "allowed to simulate keyboard, mouse, and controller inputs in isolated verification "
-        "runs, including through browser automation or Godot test scripts. Exercise the same "
+        f"runs, including through {test_runner}. Exercise the same "
         "input handlers used by players. Do not bypass gameplay by granting resources, forcing "
         "victory, or treating render fixtures as evidence of player-controlled behavior. Keep "
         "test automation separate from normal gameplay. Human play and additional permission "

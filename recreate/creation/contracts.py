@@ -113,10 +113,8 @@ def handoff_round(native, proposal, world):
     contract = {
         "source_mode": "gameplay", "input_videos": [meta], "evidence": evidence,
         "observable_requirements": requirements, "creation_delta": delta,
-        "player_camera": {"mode": "first_person", "hfov_deg": native["motion"]["hfov_deg"]},
+        "player_camera": {"mode": "first_person", "hfov_deg": native["motion"]["hfov_deg"], "eye_height_m": 1.65},
         "reference_checkpoints": [{"id": checkpoint["id"], "t": 0, "description": checkpoint["description"]}],
-        "lifecycle": {key: {"evidence_status": "not_observed"}
-                      for key in ("victory_conditions", "failure_conditions", "restart")},
         "project_intent": world["intent"], "accepted_world": world["world_state"],
     }
     write_json(package.analysis_dir / "game_design.json", contract)

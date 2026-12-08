@@ -147,18 +147,28 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
             if not reviewed:
                 options.pop("independent_review")
                 footage.log("strict completion is off for this build: there is no recording to replay")
+        is_creation = bool(data.get("creation"))
         # the instructions, and a tool server for each tool the build gets
-        prompt = pb.agent_harness_prompt_text(task, mode="lite", build_round=1, goal_mode=True, autoplay_demo=False,
-                                              shell_workspace=workspace, browser_broker_available=False,
-                                              completion_threshold_percent=target, progress_tools_available=True,
-                                              independent_review=reviewed)
+        prompt = pb.agent_harness_prompt_text(
+            task, mode="lite", build_round=1, goal_mode=not is_creation, autoplay_demo=False,
+            shell_workspace=workspace, browser_broker_available=False,
+            completion_threshold_percent=target, progress_tools_available=not is_creation,
+            independent_review=reviewed, creation_mode=is_creation,
+            continuation_candidate=base_candidate is not None,
+        )
         if reviewed:
             from bench_builder.independent_review import prepare_independent_review
 
             prompt = prepare_independent_review(prompt, run_dir=run, target_percent=target)
-        prompt, servers = prepare_builder_progress_prompt(prompt, run_dir=run, candidate=candidate, public=workspace.public,
-                                                          plugin_id=RUN_LABEL, resume=False)
-        servers, pregenerate = list(servers), None
+        if is_creation:
+            servers = []
+        else:
+            prompt, servers = prepare_builder_progress_prompt(
+                prompt, run_dir=run, candidate=candidate, public=workspace.public,
+                plugin_id=RUN_LABEL, resume=False,
+            )
+            servers = list(servers)
+        pregenerate = None
         if option_on(options, "tripo_assets"):
             from bench_builder.asset_pregen import prepare_asset_pregeneration
             from bench_builder.tripo_tools import prepare_tripo_skill
@@ -170,11 +180,17 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
                 prompt, pregenerate = prepare_asset_pregeneration(
                     prompt, run_dir=run, candidate=candidate, plugin_id=RUN_LABEL, runs_root=pb.RUN_ROOT,
                     fallback_game=task.task_id, quality_profile="manifest", original_characters=False)
-        prompt += BUILDER_DISCIPLINE
+        discipline = BUILDER_DISCIPLINE
+        if is_creation and not reviewed:
+            discipline = discipline.replace(
+                " A fresh\n  session must read this checkpoint and the latest review (`verification/latest-review.md`, kept\n  by the Harness) before modifying the candidate.",
+                "",
+            )
+        prompt += discipline
         if option_on(options, "render_kit"):
             from bench_builder.render_kit import prepare_render_kit
 
-            if data.get("creation"):
+            if is_creation:
                 prompt = prepare_render_kit(prompt, candidate=candidate, allow_fetch=False)
             else:
                 prompt = prepare_render_kit(prompt, candidate=candidate)
@@ -188,9 +204,12 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
         if replay_tools_enabled(options):
             from bench_builder.replay_compare_tools import prepare_replay_compare
 
-            prompt, replay = prepare_replay_compare(prompt, run_dir=run, candidate=candidate,
-                                                    plugin_id=RUN_LABEL, engine=task.engine,
-                                                    align_videos=option_on(options, "align_videos"))
+            prompt, replay = prepare_replay_compare(
+                prompt, run_dir=run, candidate=candidate,
+                plugin_id=RUN_LABEL, engine=task.engine,
+                align_videos=option_on(options, "align_videos"),
+                independent_review=reviewed, creation_mode=is_creation,
+            )
             servers += replay
         prompt_path.write_text(prompt + creation_context, encoding="utf-8")
         pb._reject_links(prompt_path, label="agent prompt")
@@ -206,18 +225,25 @@ def prepare(name: str, features: list[str], *, view: str = "", target: int = 100
     pb._write_json(run / "workspace-state.json", {"status": "open", "opened_at": _now()})
     prepared = {"run": run, "candidate": candidate, "prompt": prompt_path, "tools": [s["name"] for s in servers],
                 "gl_backend": (gpu or {}).get("backend"), "reviewed": reviewed}
-    if data.get("creation"):
-        register_prepared_build(name, prepared, features, target)
+    if is_creation:
+        register_prepared_build(name, prepared, features, target,
+                                inherited=base_candidate is not None, creation=True)
     return prepared
 
 
-def register_prepared_build(name: str, prepared: dict[str, Any], features: list[str], target: int) -> None:
+def register_prepared_build(name: str, prepared: dict[str, Any], features: list[str], target: int,
+                            *, tool_prefix: str = "", inherited: bool = False, creation: bool = False) -> None:
     """Publish the prepared native workspace and tools to the standard project record."""
     file = folder(name) / INSTRUCTIONS
-    file.write_text(instructions(name, prepared, target), encoding="utf-8")
+    file.write_text(instructions(name, prepared, target, tool_prefix=tool_prefix,
+                                 inherited=inherited, creation=creation), encoding="utf-8")
     data = load(name)
-    data.update(status="building", build={"run": str(prepared["run"]), "features": features, "target": target,
-                                          "gl_backend": prepared["gl_backend"], "reviewed": prepared["reviewed"]})
+    previous = data.get("build") or {}
+    data.update(status="building", build={
+        "run": str(prepared["run"]), "features": features, "target": target,
+        "gl_backend": prepared.get("gl_backend", previous.get("gl_backend")),
+        "reviewed": prepared.get("reviewed", previous.get("reviewed", False)),
+    })
     save(name, data)
 
 
@@ -268,11 +294,31 @@ def _write_result(pb, task, run: Path, run_id: str, options: dict[str, str], tar
     pb._write_json(run / pb.RESULT_NAME, result)
 
 
-def instructions(name: str, prepared: dict[str, Any], target: int) -> str:
+def instructions(name: str, prepared: dict[str, Any], target: int,
+                 *, tool_prefix: str = "", inherited: bool = False, creation: bool = False) -> str:
     """BUILD.md: how to read the pipeline's build instructions when you are the builder, then those instructions."""
-    tool = f"uv run python -m recreate tool {name}"
+    tool = tool_prefix or f"uv run python -m recreate tool {name}"
     body = MCP_TOOL.sub(lambda match: match.group(1), Path(prepared["prompt"]).read_text(encoding="utf-8"))
     review = f"uv run python -m recreate review {name}"
+    workspace_origin = (
+        "it inherits the accepted game from the previous round with"
+        if inherited else "it starts as the pipeline's starter page with"
+    )
+    if creation:
+        return f"""# Build {name}
+
+You are the builder. Build or extend the playable game inside `{prepared['candidate']}`.
+
+- **Workspace**: `{prepared['candidate']}` ({workspace_origin} the contract, reference clips in `reference_screenshots/`, `lib/render-kit/`, and cached `assets/pbr/`).
+- **Tools**: call `{tool} TOOL '{{"json": "arguments"}}'` (or `{tool}` alone to list tools: {', '.join(prepared['tools'])}).
+- **Looking at images**: `view_image` means opening the image file directly.
+- **No goal/judge boilerplate**: verify with `replay_compare`, `look_fit`, and `controls_check`, then stop when ready for `recreate create verify`.
+- **Network and installs**: the workspace's modules are complete; do not install others into the game.
+
+---
+
+{body}
+"""
     if prepared.get("reviewed"):
         done = (f"the newest independent review confirmed the build as it stands, and its runtime checks and own checks "
                 f"(rule probes and controls, under `checks`) hold")
@@ -292,7 +338,7 @@ def instructions(name: str, prepared: dict[str, Any], target: int) -> str:
 
 You are the builder. Nothing else runs in the background: the game exists when you have built it.
 
-- **Workspace**: `{prepared['candidate']}`. Build the game there; it starts as the pipeline's starter page with
+- **Workspace**: `{prepared['candidate']}`. Build the game there; {workspace_origin}
   the contract, the footage's frames (`reference_screenshots/`), the toolchain (`.runtime/toolchain/`: Node, the
   modules in `node_modules/`, and the Chromium for your own screenshots under `.runtime/toolchain/browsers`).
 - **Instructions**: the pipeline's own, below this line of rules. They were written for a builder that a harness

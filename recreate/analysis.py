@@ -96,14 +96,39 @@ It runs the same check, and binds the contract to the task for the build.{audite
 """
 
 
-def _skill(name: str, package) -> Path:
-    """The Video Agent's skill as this recreation gets it: without the asset-list and Wiki sections it does not owe."""
+def _skill(name: str, package, *, creation_mode: bool = False) -> Path:
+    """The Video Agent's skill as this recreation gets it: without sections this mode does not owe."""
     from bench_builder.video_agent_skill import SKILL_NAME, snapshot_skill
 
     run = folder(name) / SKILL_FOLDER
     shutil.rmtree(run / "skills" / SKILL_NAME, ignore_errors=True)        # a new choice of options gets a new copy
     run.mkdir(parents=True, exist_ok=True)
-    return snapshot_skill(package.analysis_dir, run, run, native_codex=False).parent
+    return snapshot_skill(package.analysis_dir, run, run, native_codex=False,
+                          creation_mode=creation_mode).parent
+
+
+def creation_instructions(name: str, skill: Path, package) -> str:
+    """Focused instructions for analyzing synthetic creation rollouts."""
+    tool = f"uv run python -m recreate tool {name}"
+    return f"""# Analyze creation target {name}
+
+Study the generated exploration video and produce the creation contract.
+
+## Tools and files
+
+- Core observation rules: `{skill / 'SKILL.md'}` (focus on chronological evidence, visible vs inferred separation, and spatial landmarks; ignore YOLOE/Wiki/100-requirement quotas).
+- Tool CLI: `{tool} TOOL '{{"json": "arguments"}}'` (`sample_frames`, `measure_view`, `measure_camera_motion`, `get_inventory_status`).
+- Package: `{package.package_dir}`
+- Input manifest: `{package.manifest_path}`
+- Pre-computed view/motion measurements: `{package.analysis_dir / 'creation_measurements.json'}`
+- Write contract documents to: `{package.analysis_dir}`
+
+## Creation contract requirements (`game_design.json`)
+
+- Distinguish **shared landmarks** (seam connecting to prior rounds), **visible additions** (`creation_delta.visible_additions`, each linked to sampled frame evidence), **inferred fill** (`creation_delta.inferred_fill`), and **ignored artifacts** (`creation_delta.ignored_artifacts`: diffusion warping or flicker to omit).
+- Check `creation_measurements.json` (`sample`, `view`, `motion`) and ensure every cited `evidence` frame matches the native sampler manifest.
+- Verify with `{tool} get_inventory_status` (`pending` empty), then run `uv run python -m recreate handoff {name}`.
+"""
 
 
 def analyze(argv: list[str]) -> int:
@@ -146,14 +171,11 @@ def prepare(name: str, *, wiki: bool = False, game_name: str = "", tripo: bool =
     prepare_wiki_research(package.package_dir, wiki)
     video_agent._bind_asset_manifest(package, "tripo_assets" in features)
     video_agent._bind_wiki_systems(package, bool(wiki["enabled"]))
-    skill = _skill(name, package)
-    file = folder(name) / ("ANALYZE_CREATION.md" if data.get("creation") else INSTRUCTIONS)
-    text = instructions(name, skill, package, bool(wiki["enabled"]), "contract_audit" in features)
-    if data.get("creation"):
-        text += ("\n## Synthetic visual target\n\nThis is internally generated exploratory footage. "
-                 "Measure the view and motion, preserve shared landmarks, distinguish visible additions "
-                 "from inferred fill, and list synthetic artifacts separately. The world model's action "
-                 "timeline is already recorded.\n")
+    is_creation = bool(data.get("creation"))
+    skill = _skill(name, package, creation_mode=is_creation)
+    file = folder(name) / ("ANALYZE_CREATION.md" if is_creation else INSTRUCTIONS)
+    text = (creation_instructions(name, skill, package) if is_creation
+            else instructions(name, skill, package, bool(wiki["enabled"]), "contract_audit" in features))
     file.write_text(text, encoding="utf-8")
     before = data.get("analysis") or {}
     data["analysis"] = {"features": list(features), "wiki": dict(wiki) if wiki["enabled"] else None,

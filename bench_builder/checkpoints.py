@@ -83,3 +83,12 @@ For Godot, implement entrance scenes and provide checkpoint_scenes.json in the p
 Initialize the playable state described for the entrance; the internal architecture is your choice. Recording associations identify the entrance from which each input trace begins.
 Complete recording directories include original videos, input.jsonl and session_metadata.json plus any other supplied artifacts. Canonical input time_ns values are nanoseconds relative to the recording origin; preserve their timing and consult the session metadata for duration. No trace-replay tool is bound by this instruction; use only tools actually available to you.
 '''
+
+
+def instructions_for(engine: str = 'webgame') -> str:
+    """Checkpoint startup instructions scoped to the active engine."""
+    if engine.casefold() == 'godot':
+        return INSTRUCTIONS
+    return '\n'.join(
+        line for line in INSTRUCTIONS.splitlines() if not line.startswith('For Godot,')
+    ) + '\n'

@@ -19,6 +19,7 @@ from fractions import Fraction
 from functools import wraps
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -212,9 +213,34 @@ def run_replay_job(job: dict, limit: float) -> None:
     run_isolated([sys.executable, str(Path(__file__).resolve()), "--replay-worker", str(job_path)], limit)
 
 
+def _ensure_ffmpeg_on_path(work_dir: Path) -> None:
+    """Expose bundled imageio-ffmpeg as ``ffmpeg`` on PATH when the host lacks a system binary."""
+    if shutil.which("ffmpeg"):
+        return
+    try:
+        import imageio_ffmpeg
+
+        exe = Path(imageio_ffmpeg.get_ffmpeg_exe()).resolve()
+        if not exe.is_file():
+            return
+        bin_dir = (work_dir / ".bin").resolve()
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        shim = bin_dir / ("ffmpeg.exe" if os.name == "nt" else "ffmpeg")
+        if not shim.exists():
+            try:
+                shim.symlink_to(exe)
+            except OSError:
+                shutil.copy2(exe, shim)
+                shim.chmod(0o755)
+        os.environ["PATH"] = f"{bin_dir}{os.pathsep}{os.environ.get('PATH', '')}"
+    except Exception:  # noqa: BLE001 - best-effort fallback; GameGym reports if ffmpeg is still absent
+        return
+
+
 def _replay_worker(job_path: Path) -> int:
     from bench_builder.evaluation.sessions import run_browser
 
+    _ensure_ffmpeg_on_path(job_path.parent)
     job = json.loads(job_path.read_text(encoding="utf-8"))
     args = SimpleNamespace(
         project=Path(job["project"]), checkpoint=job["checkpoint"], trajectory=Path(job["trajectory"]),
@@ -1464,7 +1490,8 @@ def _clock_instructions() -> str:
 
 
 def prepare_replay_compare(prompt: str, *, run_dir: Path, candidate: Path, plugin_id: str, engine: str,
-                           align_videos: bool = False) -> tuple[str, tuple[dict[str, Any], ...]]:
+                           align_videos: bool = False, independent_review: bool = True,
+                           creation_mode: bool = False) -> tuple[str, tuple[dict[str, Any], ...]]:
     """Bind the tool for local MCP harnesses when the run has a public input trace."""
     if plugin_id != "own-agent" or engine != "webgame" or not recording_sessions(run_dir):   # Recreate-AAA's builds
         return prompt, ()
@@ -1472,29 +1499,37 @@ def prepare_replay_compare(prompt: str, *, run_dir: Path, candidate: Path, plugi
 
     pace = ("frame by frame on the reference's clock" if align_videos
             else "on a fixed-step clock" if replay_clock_hz() else "real time")
+    length_hint = "5–10 s for quick checks" if creation_mode else "60–120 s for quick checks"
     prompt += (
         "\n\n## Replay against the reference\n\n"
         "The `reference_replay` MCP server (tool `mcp__reference_replay__replay_compare`) replays the recorded "
         f"inputs from t = 0 against your current build exactly like the evaluator (headless browser, {pace}, "
         "no clicks, the evaluator's checkpoint) and returns side-by-side sheets — reference left, your build "
-        "right — plus mean brightness per sample. Use it after every significant change (60–120 s for quick "
-        "checks, the full length before declaring completion) and open the returned sheet images. It serves your "
+        f"right — plus mean brightness per sample. Use it after every significant change ({length_hint}, "
+        "the full length before declaring completion) and open the returned sheet images. It serves your "
         "project exactly like the evaluator, so `node_modules/` is NOT served: vendor every runtime library into "
         "the project (for example copy three.js and its addons into `lib/`) or the game will not load. A call "
         "returns within about four minutes: a longer replay, or one queued behind another replay, answers "
         "`status: running` with a `replay_id`; collect its report with `mcp__reference_replay__replay_result`.\n"
-        + "\n### What completion counts\n\n"
-        + _completion_instructions(bool((story_beats.load_contract(run_dir) or {}).get("rule_probes")))
+        + ("\n### What completion counts\n\n"
+           + _completion_instructions(bool((story_beats.load_contract(run_dir) or {}).get("rule_probes")))
+           if independent_review else "")
         + _clock_instructions()
         + (f"\nThis run has {len(recording_sessions(run_dir))} public recordings: pass `recording_id` (the "
            "recording's folder name) to replay one of them from its own checkpoint; without it the tool replays "
            "the first.\n" if len(recording_sessions(run_dir)) > 1 else "")
-        + "\n## Story beats\n\n"
-        "`mcp__reference_replay__beat_timeline` lists the story beats derived from game_design.json — objective "
-        "changes, prompts, subtitles and interactions — with the reference time and window of each. Report them "
-        f"from the page: {PAGE_CONTRACT} Outside replays the array is inert. Every replay_compare report grades "
-        "each beat on_time, early, late or missing and names `first_missed_beat`: fix that one first, since the "
-        "beats after it usually depend on it (a player who misses the elevator never triggers the rest).\n"
+    )
+    timeline = beat_timeline_for(run_dir)
+    if not creation_mode or timeline.get("beats"):
+        prompt += (
+            "\n## Story beats\n\n"
+            "`mcp__reference_replay__beat_timeline` lists the story beats derived from game_design.json — objective "
+            "changes, prompts, subtitles and interactions — with the reference time and window of each. Report them "
+            f"from the page: {PAGE_CONTRACT} Outside replays the array is inert. Every replay_compare report grades "
+            "each beat on_time, early, late or missing and names `first_missed_beat`: fix that one first, since the "
+            "beats after it usually depend on it (a player who misses the elevator never triggers the rest).\n"
+        )
+    prompt += (
         "\n"
         "`mcp__reference_replay__grade_match` fits a colour grade from a replay_compare output: exposure, gamma, "
         "black/white points and colour cast per time window, a 17³ LUT (`.cube` and a three.js PNG strip) and "
@@ -1504,17 +1539,22 @@ def prepare_replay_compare(prompt: str, *, run_dir: Path, candidate: Path, plugi
         "pass: three's own `LUTCubeLoader` + `LUTPass` added after `OutputPass` (vendored into `lib/` like the "
         "rest of three; no new dependencies), with the HUD kept out of the pass. When windows differ strongly "
         "(`per_zone_recommended`), pass your zones' time ranges as `windows` and switch the LUT per zone "
-        "instead of using one global grade.\n"
-        "\n"
-        "`mcp__reference_replay__controls_check` plays your build by hand, scripted (about 40 s): it clicks in, "
-        "moves the mouse, holds W/A/S/D and pushes a virtual gamepad's sticks, then lists what a person would "
-        "run into (no mouse capture, mouse does not turn the camera, an inverted axis, a strafe in the wrong "
-        "direction, sliding after release, a faster diagonal, a stick read as a button) and the measured feel "
-        "(degrees per mouse pixel, walking speed, start delay, stop time, stick turn rate). The replay presses "
-        "recorded keys only, so its frames never show any of this; every independent review runs the same "
-        "check. It applies to first- and third-person games.\n"
+        "instead of using one global grade.\n\n"
+        + (
+            "`mcp__reference_replay__controls_check` plays your build with mouse and `WASD` (clicks in, turns the "
+            "camera, walks in all four directions) and reports look responsiveness, start delay, stop time, and "
+            "diagonal speed. Run it whenever you touch input or the camera.\n"
+            if creation_mode else
+            "`mcp__reference_replay__controls_check` plays your build by hand, scripted (about 40 s): it clicks in, "
+            "moves the mouse, holds W/A/S/D and pushes a virtual gamepad's sticks, then lists what a person would "
+            "run into (no mouse capture, mouse does not turn the camera, an inverted axis, a strafe in the wrong "
+            "direction, sliding after release, a faster diagonal, a stick read as a button) and the measured feel "
+            "(degrees per mouse pixel, walking speed, start delay, stop time, stick turn rate). The replay presses "
+            "recorded keys only, so its frames never show any of this; every independent review runs the same "
+            "check. It applies to first- and third-person games.\n"
+        )
     )
-    if beat_timeline_for(run_dir)["checkpoints"]:
+    if timeline["checkpoints"]:
         prompt += (
             "\n## Checkpoint segments\n\n"
             "Besides the startup entrance, `?checkpoint=<id>` must accept every `reference_checkpoints` id in "

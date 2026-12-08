@@ -66,11 +66,13 @@ These paths are examples, not assumptions. Resolve the actual locations at runti
 
 ### Primary Workflow Skill
 
-Preferred skill identifier:
+Preferred skill identifier for reconstructing existing gameplay footage:
 
 `recording-to-game`
 
-Load the installed version of this Skill and its relevant reference documents.
+When the user asks to invent or iteratively create an original game from a text idea (visual-first creation loop via `recreate create`), use `idea-to-game` (`skills/idea-to-game/SKILL.md`) instead.
+
+For `recording-to-game`, load the installed version of this Skill and its relevant reference documents.
 
 Use it as the primary controller for:
 

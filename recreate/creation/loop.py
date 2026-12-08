@@ -33,18 +33,20 @@ GENERATED = (
 
 def matrix_actions(segments, latent_frames, retry=0):
     count = 4 * (latent_frames - 1) + 1
-    if not 2 <= len(segments) <= 4 or any(type(item["weight"]) is not int or not 1 <= item["weight"] <= 8
+    if not 1 <= len(segments) <= 6 or any(type(item["weight"]) is not int or not 1 <= item["weight"] <= 8
                                           for item in segments):
-        raise ValueError("Use two to four exploration segments with weights from one to eight")
+        raise ValueError("Use one to six exploration segments with weights from one to eight")
     weight = sum(item["weight"] for item in segments)
     consumed = 0
     keyboard, mouse = [], []
+    yaw_map = {"still": 0, "gentle_left": -0.04, "left": -0.1, "gentle_right": 0.04, "right": 0.1}
+    pitch_map = {"still": 0, "gentle_down": -0.04, "down": -0.1, "gentle_up": 0.04, "up": 0.1}
     for item in segments:
         end = round(count * (consumed + item["weight"]) / weight)
         n = end - len(keyboard)
         keyboard += [list(MOVEMENT[item["movement"]]) for _ in range(n)]
-        yaw = {"still": 0, "left": -0.1, "right": 0.1}[item["yaw"]]
-        pitch = {"still": 0, "down": -0.1, "up": 0.1}[item["pitch"]]
+        yaw = yaw_map[item["yaw"]]
+        pitch = pitch_map[item["pitch"]]
         mouse += [[pitch * (1 - retry * 0.2), yaw * (1 - retry * 0.2)] for _ in range(n)]
         consumed += item["weight"]
     if not any(row[0] or row[1] or row[2] or row[3] for row in keyboard):
@@ -83,25 +85,26 @@ def build_context(world, checkpoint):
     return f"""
 ## Creation round
 
-This target was generated for an original game. Use the frozen game_design.json creation_delta and the
-render-kit/spatial.js helper. The current checkpoint is {json.dumps(checkpoint, ensure_ascii=False)}.
-Older checkpoints and accepted world: {json.dumps(world["world_state"], ensure_ascii=False)}.
+This target was generated for an original game. Use the frozen `game_design.json` `creation_delta` and
+`lib/render-kit/spatial.js`. Current checkpoint: {json.dumps(checkpoint, ensure_ascii=False)}.
+Accepted world so far: {json.dumps(world["world_state"], ensure_ascii=False)}.
 
-At a normal URL, preserve the original playable spawn and standard keyboard/mouse controls.
-Implement native ?checkpoint=<id> entries for every checkpoint in the public inputs. Restore precise
-position and heading for existing entrances and the new seam; named starts are for replay/inspection.
-Install native installSceneProbe and installTopDownProbe on the actual Three.js scene and camera; tag
-distinctive objects with tagObject. In creation_routes.json put two arrays, outbound and return_path.
-Each entry is {{"keys":["KeyW"],"ms":500,"dx":0,"dy":0}} with ordinary key holds and mouse pixel deltas.
-Start the outbound route at the current checkpoint and end at the edge to explore next. At the end of
-outbound, face the unexplored frontier while keeping at least one tagObject-tagged landmark clearly
-visible in the camera view as the shared seam for the next round. Make the two legs traverse the new
-content and return to the old side with normal collision. On extension rounds (round > 0), keep the
-continuous walkable path from normal spawn through earlier areas into the new area unobstructed (or
-include an explicit continuous from_spawn array in creation_routes.json using normal WASD+mouse).
-Keep existing geometry, spawns, and checkpoints. Use native replay_compare, look_fit, controls_check
-and progress tools to iterate, and call update_progress before finishing so every round requirement ID
-is marked passed and runtime_checks (startup, core_controls, main_flow, terminal_transition) are passed.
+- **Normal play vs checkpoints**: Preserve the playable spawn and standard WASD + pointer-lock mouse look
+  at the normal URL. Implement `?checkpoint=<id>` for every checkpoint in `public-inputs` to restore exact
+  position and heading for replay/inspection.
+- **Probes**: Install `installSceneProbe` and `installTopDownProbe` on the Three.js scene/camera, and tag
+  distinctive landmarks with `tagObject`.
+- **`creation_routes.json` contract** (placed at game root):
+  - `outbound` and `return_path`: arrays of 1–20 steps `{{"keys":["KeyW"],"ms":500,"dx":0,"dy":0}}`.
+  - Allowed keys: `KeyW`, `KeyA`, `KeyS`, `KeyD`, `Space`, `ShiftLeft`, `KeyE`, `KeyF`.
+  - `ms`: integer 20–2500; `dx`/`dy`: integer mouse pixel deltas in `-2000..2000`.
+  - `outbound` starts at the current checkpoint, moves at least 1 m through the new area, and ends facing
+    unexplored space with at least one `tagObject`-tagged landmark clearly visible as the seam for next round.
+  - `return_path` walks back within 2.0 m of the outbound start under normal collision.
+  - On extension rounds (`round > 0`), keep the continuous path from normal `spawn` through prior areas
+    unobstructed (or provide an optional `from_spawn` array of up to 60 steps).
+- **What NOT to do**: Do NOT implement gamepad/analog-stick input, WebAudio soundtracks, `update_progress` /
+  `builder_checks.json`, or zip archives, and do NOT re-read `../prompt.md`.
 """
 
 
@@ -252,7 +255,7 @@ class Creation:
             self.mark("workspace_ready", native_task=native["name"], workspace=str(prepared["candidate"]))
             print(project.folder(native["name"]) / building.INSTRUCTIONS)
             return
-        agent.build(self.args, prepared, self.folder, native, failure=failure)
+        agent.build(self.args, prepared, self.folder, native, failure=failure, round_id=self.round_id)
         self.mark("built", native_task=native["name"], workspace=str(prepared["candidate"]))
 
     def verify(self):
@@ -324,7 +327,7 @@ def main(argv):
     parser.add_argument("--resume", action="store_true")
     if action == "build":
         parser.add_argument("--prepare-only", action="store_true", help="Prepare native workspace for your own builder")
-    parser.add_argument("--rounds", type=int, choices=[1, 2, 3], default=None)
+    parser.add_argument("--rounds", type=int, default=None)
     parser.add_argument("--fixture-video", action="append", help="Local test-only video, optionally repeat for each round")
     parser.add_argument("--image-model", default="gpt-image-1.5")
     parser.add_argument("--image-base-url", default=os.getenv("OPENAI_BASE_URL", "https://api.openai.com/v1"))
@@ -338,7 +341,7 @@ def main(argv):
     parser.add_argument("--matrix-ssh", default=os.getenv("MATRIX_GAME_SSH"))
     parser.add_argument("--latent-frames", type=int)
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--video-retries", type=int, choices=[0, 1, 2])
+    parser.add_argument("--video-retries", type=int)
     args = parser.parse_args(argv)
     if args.idea_file:
         args.idea = args.idea_file.read_text(encoding="utf-8")
@@ -353,6 +356,8 @@ def main(argv):
             setattr(args, field, saved.get(field, default))
     if args.latent_frames < 3 or args.latent_frames % 3 or not 0 <= args.seed <= 2**32 - 10:
         parser.error("Use a positive multiple of three latent frames and a 32-bit seed")
+    if args.video_retries < 0:
+        parser.error("--video-retries must be zero or positive")
     if saved:
         if action == "run" and not args.resume:
             parser.error("Use --resume for an existing run")
@@ -363,6 +368,9 @@ def main(argv):
         if action not in {"run", "init"} or not args.idea or not args.idea.strip():
             parser.error("Start a creation with --idea or --idea-file")
         args.rounds = args.rounds or 3
+    if args.rounds < 1:
+        parser.error("--rounds must be at least 1")
+    if not saved:
         args.fixture_video = [str(Path(path).resolve(strict=True)) for path in args.fixture_video or []]
         root.mkdir(parents=True, exist_ok=True)
         write_json(settings, {name: getattr(args, name) for name in

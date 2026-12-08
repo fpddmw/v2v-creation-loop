@@ -113,7 +113,8 @@ def _scope_lines(contract: dict[str, Any], extra_types: Iterable[str] = ()) -> s
             + "The independent review does not grade them.\n")
 
 
-def _space_lines(contract: dict[str, Any]) -> str:
+def _space_lines(contract: dict[str, Any], *, analysis_dir: Path | None = None,
+                 recording_dir: Path | None = None, reviewed: bool = True) -> str:
     """How to build and check space: the contract's measured places and camera rigs, and the scene probe."""
     places = [p for p in contract.get("places") or [] if isinstance(p, dict)]
     rigs = sum(1 for shot in contract.get("shot_list") or []
@@ -138,76 +139,100 @@ def _space_lines(contract: dict[str, Any]) -> str:
                      "or a door in the wrong place puts every later frame in the wrong spot. Where the plan and the "
                      "frames disagree, the frames win: fix the room and note it.")
     if camera.get("mode") in ("first_person", "third_person", "vehicle"):
+        eye_height = camera.get("eye_height_m")
         lines.append(f"- The player's camera: `player_camera` in `game_design.json` ({camera.get('mode')}, horizontal "
-                     f"FOV {camera.get('hfov_deg')} deg, {camera.get('eye_height_m')} m above the floor"
+                     f"FOV {camera.get('hfov_deg')} deg"
+                     + (f", {eye_height} m above the floor" if eye_height is not None else "")
                      + (f", walking {camera['walk_speed_mps']} m/s" if camera.get("walk_speed_mps") else "")
-                     + "). Use those numbers; distances in the review are measured with them.")
+                     + "). Use those numbers"
+                     + ("; distances in the review are measured with them." if reviewed else "."))
     if rigs:
         lines.append(f"- {rigs} shot(s) carry a measured `camera.rig` (lens, height, distance, side, pitch, horizon, "
                      "subject box, keyframes). Place those cameras from the numbers with `placeShotCamera` (and "
                      "`rigAt` for keyframes) instead of tuning them by eye; adjust only where the frames disagree, "
                      "and note why.")
-    lines.append("- Publish the scene probe: call `installSceneProbe` once and `tagObject(object, type_id)` on every "
-                 "object that has a contract type (characters, vehicles, props, landmarks). Every replay then "
-                 "records where your camera and objects are, and `replay_compare` returns `spatial`: per-shot lens, "
-                 "height, pitch, horizon and subject-box differences and the objects furthest from their reference "
-                 "position and size. The independent review shows the same measurements. Fix space before look: "
-                 "reviewers score space (place, camera, layout, placement) and look (models, materials, light) "
-                 "separately.")
-    if walked:
+    probe_line = ("- Publish the scene probe: call `installSceneProbe` once and `tagObject(object, type_id)` on every "
+                  "object that has a contract type (characters, vehicles, props, landmarks). Every replay then "
+                  "records where your camera and objects are, and `replay_compare` returns `spatial`: per-shot lens, "
+                  "height, pitch, horizon and subject-box differences and the objects furthest from their reference "
+                  "position and size.")
+    if reviewed:
+        probe_line += (" The independent review shows the same measurements. Fix space before look: "
+                       "reviewers score space (place, camera, layout, placement) and look (models, materials, light) "
+                       "separately.")
+    lines.append(probe_line)
+    if walked and reviewed:
         lines.append("- In a game the player walks through, also pass `getPlace` to `installSceneProbe` (the "
                      "current place id and where its frame sits in your world): the review then reports the first "
                      "moment your camera leaves the contract's route and by how many metres.")
-    if camera.get("mode") in ("first_person", "third_person", "vehicle") or rigs:
+    has_space_track = analysis_dir is None or (analysis_dir / "space_track.json").is_file()
+    if has_space_track and (camera.get("mode") in ("first_person", "third_person", "vehicle") or rigs):
         lines.append("- `video_agent/analysis/space_track.json` is the source measured once a second: metres to the "
                      "wall or obstacle ahead, clearance to each side, ceiling height, the longest sightline. It needs "
                      "no camera position, so it is the firmest spatial fact you have: at each of those times your "
                      "replay has to see the same distances. Read it beside the floor plan; where they disagree, the "
                      "track is the footage.")
-    lines.append("- The review also measures every compared frame itself, without your probe: from the depth of the "
-                 "reference frame and of your frame it reads how far the wall ahead is, the clearance to each side "
-                 "and the ceiling height, and lists the moments where your room is a different shape, with a "
-                 "top-down picture of both. A hall where the source has a corridor shows up there whatever it is "
-                 "textured with.\n")
-    lines.append("## Motion and sound (measured, because still frames cannot show them)\n")
-    lines.append("- `video_agent/analysis/motion_track.json` is how the source's picture moves, six times a second: "
-                 "turning left or right (`pan`), moving forward or back (`expand`), overall motion (`energy`) and "
-                 "hard cuts, with a `summary` and `segments` first. Every replay is measured the same way and "
-                 "`replay_compare` returns `motion_check`: the stretches where the source turns, moves or cuts and "
-                 "your build does not. Turn rates, acceleration, camera easing and cut times are tuned against it, "
-                 "not by eye.")
-    lines.append("- `video_agent/analysis/audio_track.json` exists when the source has sound: loudness and eight "
-                 "frequency bands ten times a second, the moments sounds start (`onsets`) and the stretches of "
-                 "silence, steady sound and busy sound, with a `summary` first. Give the build sound to match: "
-                 "an ambience or engine bed where the source is steady, a sound at each onset for the event the "
-                 "frames show then (a shot, a door, a hit, a menu tick), silence where it is silent. Play it "
-                 "through one `AudioContext` (synthesised or from files you make; started on the first input): "
-                 "the replay listens to what reaches the context's destination, and `replay_compare` returns "
-                 "`audio_check`. A silent build scores 0 there.\n")
+    if reviewed:
+        lines.append("- The review also measures every compared frame itself, without your probe: from the depth of the "
+                     "reference frame and of your frame it reads how far the wall ahead is, the clearance to each side "
+                     "and the ceiling height, and lists the moments where your room is a different shape, with a "
+                     "top-down picture of both. A hall where the source has a corridor shows up there whatever it is "
+                     "textured with.\n")
+    has_motion_track = analysis_dir is None or (analysis_dir / "motion_track.json").is_file()
+    has_audio_track = analysis_dir is None or (analysis_dir / "audio_track.json").is_file()
+    if has_motion_track or has_audio_track:
+        lines.append("## Motion" + (" and sound" if has_audio_track else "")
+                     + " (measured, because still frames cannot show them)\n")
+    if has_motion_track:
+        lines.append("- `video_agent/analysis/motion_track.json` is how the source's picture moves, six times a second: "
+                     "turning left or right (`pan`), moving forward or back (`expand`), overall motion (`energy`) and "
+                     "hard cuts, with a `summary` and `segments` first. Every replay is measured the same way and "
+                     "`replay_compare` returns `motion_check`: the stretches where the source turns, moves or cuts and "
+                     "your build does not. Turn rates, acceleration, camera easing and cut times are tuned against it, "
+                     "not by eye.")
+    if has_audio_track:
+        lines.append("- `video_agent/analysis/audio_track.json` exists when the source has sound: loudness and eight "
+                     "frequency bands ten times a second, the moments sounds start (`onsets`) and the stretches of "
+                     "silence, steady sound and busy sound, with a `summary` first. Give the build sound to match: "
+                     "an ambience or engine bed where the source is steady, a sound at each onset for the event the "
+                     "frames show then (a shot, a door, a hit, a menu tick), silence where it is silent. Play it "
+                     "through one `AudioContext` (synthesised or from files you make; started on the first input): "
+                     "the replay listens to what reaches the context's destination, and `replay_compare` returns "
+                     "`audio_check`. A silent build scores 0 there.\n")
     if camera.get("mode") in ("first_person", "third_person"):
+        has_gamepad = recording_dir is None or (recording_dir / "nitrogen" / "gamepad.jsonl").is_file()
         lines.append("## Controls (a person plays this, not only the replay)\n")
-        lines.append("- The replay reaches your page as key presses only: a gamepad's sticks became W/A/S/D and "
-                     "I/J/K/L, its buttons other keys (`nitrogen/CONTROLS.md`). Implement those keys, and bind the "
-                     "same actions to what a person uses. Write the game against actions (move vector, look "
-                     "delta, each button) and feed them from three sources: the replayed keys; mouse and keyboard "
-                     "(a click on the canvas calls `requestPointerLock()`, mouse movement turns and tilts the "
-                     "camera through `movementX`/`movementY`, W/A/S/D move relative to the camera, the triggers' "
-                     "actions sit on the mouse buttons); and a real gamepad through `navigator.getGamepads()` with "
-                     "analog sticks (half a push moves and turns slower).")
-        lines.append("- The footage was played on analog sticks, so its turns and walks have many speeds while a "
-                     "replayed key has one. When the recording has `nitrogen/gamepad.jsonl`, every replay also "
-                     "plays those stick values back, frame by frame on the replay clock, through a virtual gamepad "
-                     "(`navigator.getGamepads()[0].axes`: left x, left y, right x, right y; forward is -1). Buttons "
-                     "stay key presses. So: while a stick is pushed past your dead zone, use the stick and ignore "
-                     "that stick's keys (W/A/S/D or I/J/K/L); otherwise use the keys. The replay then moves and "
-                     "turns at the source's analog rates. How fast the source turns for how far the stick is "
-                     "pushed is measured for you in `feel_track.json` (see Feel and feedback below).")
-        lines.append("- `controls_check` (beside `replay_compare`) plays your build by hand, scripted: it clicks "
-                     "in, moves the mouse, holds W/A/S/D and pushes a virtual gamepad, and reports what fails "
-                     "(no mouse capture, mouse does not turn, inverted axis, a strafe that walks forward, sliding "
-                     "after release, a faster diagonal, a stick read as a button) with the measured feel: degrees "
-                     "per mouse pixel, walking speed, start delay, stop time, stick turn rate. Every independent "
-                     "review runs it too. Run it whenever you touch input or the camera.\n")
+        if has_gamepad:
+            lines.append("- The replay reaches your page as key presses only: a gamepad's sticks became W/A/S/D and "
+                         "I/J/K/L, its buttons other keys (`nitrogen/CONTROLS.md`). Implement those keys, and bind the "
+                         "same actions to what a person uses. Write the game against actions (move vector, look "
+                         "delta, each button) and feed them from three sources: the replayed keys; mouse and keyboard "
+                         "(a click on the canvas calls `requestPointerLock()`, mouse movement turns and tilts the "
+                         "camera through `movementX`/`movementY`, W/A/S/D move relative to the camera, the triggers' "
+                         "actions sit on the mouse buttons); and a real gamepad through `navigator.getGamepads()` with "
+                         "analog sticks (half a push moves and turns slower).")
+            lines.append("- The footage was played on analog sticks, so its turns and walks have many speeds while a "
+                         "replayed key has one. When the recording has `nitrogen/gamepad.jsonl`, every replay also "
+                         "plays those stick values back, frame by frame on the replay clock, through a virtual gamepad "
+                         "(`navigator.getGamepads()[0].axes`: left x, left y, right x, right y; forward is -1). Buttons "
+                         "stay key presses. So: while a stick is pushed past your dead zone, use the stick and ignore "
+                         "that stick's keys (W/A/S/D or I/J/K/L); otherwise use the keys. The replay then moves and "
+                         "turns at the source's analog rates. How fast the source turns for how far the stick is "
+                         "pushed is measured for you in `feel_track.json` (see Feel and feedback below).")
+            lines.append("- `controls_check` (beside `replay_compare`) plays your build by hand, scripted: it clicks "
+                         "in, moves the mouse, holds W/A/S/D and pushes a virtual gamepad, and reports what fails "
+                         "(no mouse capture, mouse does not turn, inverted axis, a strafe that walks forward, sliding "
+                         "after release, a faster diagonal, a stick read as a button) with the measured feel: degrees "
+                         "per mouse pixel, walking speed, start delay, stop time, stick turn rate. Every independent "
+                         "review runs it too. Run it whenever you touch input or the camera.\n")
+        else:
+            lines.append("- Implement standard keyboard and mouse controls: a click on the canvas calls "
+                         "`requestPointerLock()`, mouse movement turns and tilts the camera through "
+                         "`movementX`/`movementY`, and `WASD` moves relative to the camera. Replayed traces use "
+                         "normal `KeyboardEvent` and `MouseEvent` inputs.")
+            lines.append("- `controls_check` (beside `replay_compare`) plays your build with mouse and `WASD` to verify "
+                         "mouse capture, look orientation, movement directions, start/stop responsiveness, and "
+                         "diagonal speed. Run it whenever you touch input or the camera.\n")
     probes = [p for p in contract.get("rule_probes") or [] if isinstance(p, dict)]
     from bench_builder.wiki_systems import adopted_rules, checklist_rules
 
@@ -258,8 +283,21 @@ HOW_TO_WORK = (
 )
 
 
+HOW_TO_WORK_CREATION = (
+    "## How to work\n\n"
+    "1. **Make the generated action trace play through the new area first.** Connect the scene at the shared "
+    "landmark, wire controls and checkpoints, and replay `input.jsonl` from the round's checkpoint before "
+    "polishing materials or lighting.\n"
+    "2. **Then climb the scorecard.** `replay_compare` returns `scene` and `control` (including `motion_check`). "
+    "Replays are exact: `since_last_replay` shows whether each edit helped. Keep what raises the scorecard, "
+    "fix structural or placement gaps before tuning look, and use `look_fit` once geometry is right.\n"
+    "3. **Verify on full short-clip replays** covering the generated rollout duration until geometry, motion, and look align.\n"
+)
+
+
 def instruction_for(contract: dict[str, Any], *, title: str, recording_id: str, duration: float,
-                    non_game_types: Iterable[str] = ()) -> str:
+                    non_game_types: Iterable[str] = (), analysis_dir: Path | None = None,
+                    recording_dir: Path | None = None, reviewed: bool = True) -> str:
     cinematic = contract.get("source_mode") == "cinematic"
     shots = len(contract.get("shot_list") or [])
     folder = recording_id.removeprefix("imported-")
@@ -271,7 +309,8 @@ def instruction_for(contract: dict[str, Any], *, title: str, recording_id: str, 
                 "and omit the listed synthesis artifacts. Preserve the accepted world and its mechanics.\n\n"
                 "Read the frozen game_design.json and EVIDENCE.md under video_agent/analysis, and replay "
                 f"recordings/{folder}/ at its bound checkpoint. Use compare sheets to choose refinements.\n\n"
-                + _space_lines(contract) + "\n" + HOW_TO_WORK)
+                + _space_lines(contract, analysis_dir=analysis_dir, recording_dir=recording_dir, reviewed=False)
+                + "\n" + HOW_TO_WORK_CREATION)
     if not cinematic:
         return (f"# Recreate \"{title}\" as a playable browser game\n\n"
                 "Build a browser game (three.js) that a viewer would mistake for this recording. Start exactly in "
@@ -426,10 +465,14 @@ def prepare_gameplay_task(package: Path, recording_id: str, *, non_game_types: I
     _copy_analysis(package, files, contract, original_look)
     clip = package / "reference_video" / "clip.mp4"
     duration = float(_clip_info(clip)["duration"]) if clip.is_file() else 0.0
-    instruction = instruction_for(contract, title=str(task.name or task.task_id), recording_id=recording_id,
-                                  duration=duration, non_game_types=non_game_types)
+    instruction = instruction_for(
+        contract, title=str(task.name or task.task_id), recording_id=recording_id,
+        duration=duration, non_game_types=non_game_types,
+        analysis_dir=analysis, recording_dir=package / "recordings" / folder,
+        reviewed=not bool(contract.get("creation_delta")),
+    )
     instruction += _feel_lines(contract, feel_track.load_feel_track(analysis))
-    if brief and brief not in instruction:
+    if brief and brief not in instruction and not contract.get("creation_delta"):
         instruction += "\n## Brief\n\n" + brief + "\n"
     save(task, "default", instruction, [recording_id], "session")
     return load_task(package)

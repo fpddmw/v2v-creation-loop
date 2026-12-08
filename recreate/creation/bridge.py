@@ -15,9 +15,17 @@ from recreate import tools
 
 ALLOWED = {
     "get_video_metadata", "sample_frames", "measure_view", "measure_camera_motion",
-    "replay_compare", "replay_result", "look_fit", "controls_check", "rule_probes",
-    "get_progress", "update_progress", "beat_timeline",
+    "replay_compare", "replay_result", "look_fit", "grade_match", "controls_check",
 }
+
+
+def _compact(value):
+    """Strip repetitive prose blocks like ``how_to_read`` from bridge tool responses."""
+    if isinstance(value, dict):
+        return {k: _compact(v) for k, v in value.items() if k != "how_to_read"}
+    if isinstance(value, list):
+        return [_compact(item) for item in value]
+    return value
 
 
 @contextmanager
@@ -43,7 +51,7 @@ def serve_tools(name, directory):
                     result = {key: value for key, value in tools.catalogue(name).items()
                               if key.rsplit(".", 1)[-1] in ALLOWED}
                 elif tool.rsplit(".", 1)[-1] in ALLOWED:
-                    result = tools.call(name, tool, args)
+                    result = _compact(tools.call(name, tool, args))
                 else:
                     raise ValueError(f"Tool {tool} is outside the creation toolset")
             except (Exception, SystemExit) as exc:
@@ -71,6 +79,25 @@ def serve_tools(name, directory):
             path.unlink(missing_ok=True)
             server.shutdown()
             thread.join()
+
+
+def write_tool_wrapper(directory: Path, name: str, bridge_config: Path) -> Path:
+    """Write a short executable wrapper script in ``directory`` for invoking round tools."""
+    import shlex
+    import sys
+
+    wrapper = Path(directory) / "tool"
+    root = Path(__file__).resolve().parents[2]
+    command = " ".join([
+        f"PYTHONPATH={shlex.quote(str(root))}",
+        "PYTHONDONTWRITEBYTECODE=1",
+        f"RECREATE_CREATION_TOOL_BRIDGE={shlex.quote(str(bridge_config))}",
+        shlex.quote(sys.executable),
+        "-m", "recreate", "tool", shlex.quote(name), '"$@"',
+    ])
+    wrapper.write_text(f"#!/usr/bin/env sh\nexec env {command}\n", encoding="utf-8")
+    wrapper.chmod(0o700)
+    return wrapper
 
 
 def call_bridge(config, name, tool, args):

@@ -162,14 +162,15 @@ def main(argv: list[str]) -> int:
             if source.is_file():
                 shutil.copy2(source, delivery / "pictures" / source.name)
 
-    from recreate.building import progress as build_progress
+    if not creation:
+        from recreate.building import progress as build_progress
 
-    progress = build_progress(name) or {}
-    reached = bool(progress.get("targetSatisfied") and progress.get("runtimeSatisfied"))
-    runtime = ", ".join(f"{c.get('id')} {c.get('status')}" for c in progress.get("runtimeChecks") or [])
-    checks.append({"check": "the build reached its target", "value": f"the builder's record: {progress.get('passed')}/{progress.get('total')} "
-                   f"({progress.get('percentage')}%), target {progress.get('targetPercent')}%; runtime checks: {runtime or 'none'}",
-                   "pass": reached, "why": "the requirements the builder checked and its runtime checks, as the pipeline counts them"})
+        progress = build_progress(name) or {}
+        reached = bool(progress.get("targetSatisfied") and progress.get("runtimeSatisfied"))
+        runtime = ", ".join(f"{c.get('id')} {c.get('status')}" for c in progress.get("runtimeChecks") or [])
+        checks.append({"check": "the build reached its target", "value": f"the builder's record: {progress.get('passed')}/{progress.get('total')} "
+                       f"({progress.get('percentage')}%), target {progress.get('targetPercent')}%; runtime checks: {runtime or 'none'}",
+                       "pass": reached, "why": "the requirements the builder checked and its runtime checks, as the pipeline counts them"})
 
     frames = sorted((Path(run) / "public-inputs").rglob("frame-*.png"))[:: max(1, len(sorted((Path(run) / 'public-inputs').rglob('frame-*.png'))) // 3 or 1)][:3]
     for frame in frames:
