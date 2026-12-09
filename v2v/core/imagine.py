@@ -208,6 +208,52 @@ def anchor(
     return resolved.generate(prompt, Path(out_dir))
 
 
+def _resolve_world_model_provider(
+    *,
+    provider: WorldModelProvider | None = None,
+    fixture_video: Path | str | None = None,
+    ssh_host: str | None = None,
+    matrix_dir: str | None = None,
+    checkpoint: str | None = None,
+    vae_dir: str | None = None,
+    python_bin: str | None = None,
+) -> WorldModelProvider:
+    if provider is not None:
+        return provider
+    if fixture_video is not None:
+        return FixtureVideoProvider(fixture_video)
+    if ssh_host:
+        return MatrixGameSSHProvider(
+            ssh_host, matrix_dir=matrix_dir, checkpoint=checkpoint, vae_dir=vae_dir, python_bin=python_bin
+        )
+    return MatrixGameLocalProvider(
+        matrix_dir=matrix_dir, checkpoint=checkpoint, vae_dir=vae_dir, python_bin=python_bin
+    )
+
+
+def preflight(
+    *,
+    provider: WorldModelProvider | None = None,
+    fixture_video: Path | str | None = None,
+    ssh_host: str | None = None,
+    matrix_dir: str | None = None,
+    checkpoint: str | None = None,
+    vae_dir: str | None = None,
+    python_bin: str | None = None,
+) -> dict[str, Any]:
+    """Validate configuration and host readiness for the selected world-model provider."""
+    resolved = _resolve_world_model_provider(
+        provider=provider,
+        fixture_video=fixture_video,
+        ssh_host=ssh_host,
+        matrix_dir=matrix_dir,
+        checkpoint=checkpoint,
+        vae_dir=vae_dir,
+        python_bin=python_bin,
+    )
+    return resolved.preflight()
+
+
 def rollout(
     anchor_path: Path | str,
     actions_path: Path | str,
@@ -238,19 +284,15 @@ def rollout(
         budget_data["used"] = used + 1
         atomic_write_json(budget_path, budget_data)
 
-    resolved: WorldModelProvider
-    if provider is not None:
-        resolved = provider
-    elif fixture_video is not None:
-        resolved = FixtureVideoProvider(fixture_video)
-    elif ssh_host:
-        resolved = MatrixGameSSHProvider(
-            ssh_host, matrix_dir=matrix_dir, checkpoint=checkpoint, vae_dir=vae_dir, python_bin=python_bin
-        )
-    else:
-        resolved = MatrixGameLocalProvider(
-            matrix_dir=matrix_dir, checkpoint=checkpoint, vae_dir=vae_dir, python_bin=python_bin
-        )
+    resolved = _resolve_world_model_provider(
+        provider=provider,
+        fixture_video=fixture_video,
+        ssh_host=ssh_host,
+        matrix_dir=matrix_dir,
+        checkpoint=checkpoint,
+        vae_dir=vae_dir,
+        python_bin=python_bin,
+    )
     result = resolved.rollout(
         Path(anchor_path),
         Path(actions_path),

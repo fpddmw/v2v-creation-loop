@@ -546,15 +546,38 @@ def test_manual_runner_pause_after_and_codex_command(tmp_path, monkeypatch):
     assert res_p["stages"]["r0:video"]["status"] == "completed"
     assert res_p["stages"]["r0:coding"]["status"] == "pending"
 
-    # CodexRunner command construction (mocked subprocess)
-    codex = CodexRunner(codex_bin="/usr/bin/env", model="gpt-6.2-sol", reasoning_effort="xhigh", repo_root=tmp_path)
+    # CodexRunner command construction + credential isolation (mocked subprocess)
+    from v2v.providers import OpenAIImageProvider
+
+    tmp_key_file = tmp_path / "grant_auth.json"
+    tmp_key_file.write_text(json.dumps({"auth_mode": "apikey", "OPENAI_API_KEY": "sk-grant-img-only"}), encoding="utf-8")
+    monkeypatch.setenv("OPENAI_API_KEY", "sk-should-never-reach-codex")
+    monkeypatch.setenv("V2V_IMAGE_API_KEY_FILE", str(tmp_key_file))
+    assert OpenAIImageProvider().api_key == "sk-grant-img-only"
+
+    codex_sub = tmp_path / "codex-sub"
+    codex = CodexRunner(codex_bin="/usr/bin/env", repo_root=tmp_path, codex_home=codex_sub)
     loaded_task = Task.load(manual_dir / "rounds" / "round-000" / "task_video.json")
     cmd, prompt = codex.build_command(loaded_task, manual_dir / "rounds" / "round-000" / "task_video.json", tmp_path / "last.txt")
+    assert "--full-auto" not in cmd
+    assert cmd[1:4] == ["--ask-for-approval", "never", "exec"]
+    assert "--sandbox" in cmd and cmd[cmd.index("--sandbox") + 1] == "danger-full-access"
     assert "gpt-6.2-sol" in cmd and "model_reasoning_effort=xhigh" in cmd
+    assert "--image" in cmd and str(anchor.resolve()) in cmd
     assert "without_section" not in prompt
-    monkeypatch.setattr(subprocess, "run", lambda argv, **kw: subprocess.CompletedProcess(argv, 0, stdout="ok", stderr=""))
+
+    captured_env: dict[str, str] = {}
+
+    def _fake_run(argv, **kw):
+        captured_env.update(kw.get("env") or {})
+        return subprocess.CompletedProcess(argv, 0, stdout="ok", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", _fake_run)
     out = codex.run(loaded_task, manual_dir / "rounds" / "round-000" / "task_video.json", tmp_path / "codex_logs")
     assert out.ok and (tmp_path / "codex_logs" / "codex.log").is_file()
+    assert "OPENAI_API_KEY" not in captured_env
+    assert captured_env.get("V2V_IMAGE_API_KEY_FILE") == str(tmp_key_file)
+    assert captured_env.get("CODEX_HOME") == str(codex_sub.resolve())
 
 
 def test_loop_and_budget_cli_help():
@@ -562,3 +585,5 @@ def test_loop_and_budget_cli_help():
     assert "run" in p_loop.stdout and "step" in p_loop.stdout and "status" in p_loop.stdout
     p_roll = subprocess.run([str(BIN), "imagine", "rollout", "--help"], capture_output=True, text=True, check=True)
     assert "--budget" in p_roll.stdout
+    p_pre = subprocess.run([str(BIN), "imagine", "preflight", "--help"], capture_output=True, text=True, check=True)
+    assert "--ssh" in p_pre.stdout

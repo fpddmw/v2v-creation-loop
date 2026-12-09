@@ -16,7 +16,7 @@ Evaluate whether a generated exploration clip should be passed to Coding Agent (
 ## 2. Four Discrete Evaluation Checks
 Score each check discretely as **`pass` | `weak` | `fail`** (NEVER invent numeric quality scores like `84.3`):
 1. **Continuity**: Does the clip begin from the anchor seam and preserve named `preserve_landmarks`?
-2. **Novelty**: Does the camera genuinely move into unbuilt 3D space? (Reject static-camera flicker—e.g. fire/rain/shimmer flagged by `static_camera_warning`—with zero spatial discovery.)
+2. **Novelty**: Does the camera genuinely move into unbuilt 3D space? (Reject static-camera flicker—e.g. fire/rain/shimmer flagged by `static_camera_warning`—with zero spatial discovery.) On a Gate-Setup Round (`gate_round`), advancing into the close-up approach/threshold of a sealed doorway to expose flanking masonry, jamb depth, and floor-seam landmarks counts as valid buildable novelty (`pass`/`weak`, NOT `fail`) even though Matrix-Game cannot open a sealed door yet; reserve rooms beyond the gate for the Post-Gate Round.
 3. **Geometry**: Are floor, walls, arches, and depth cues coherent enough to map into 3D coordinates?
 4. **Buildability**: Can Three.js + curated `catalog.json` modules realize the new features without hallucinated photoreal complexity?
 

@@ -25,3 +25,4 @@ dataset/
 
 # Editor and harness state
 .gamedevbench/
+.DS_Store

@@ -192,6 +192,17 @@ class RunState(ContractModel):
             state = cls.load(path)
             if str(root) != state.run_dir:
                 state.run_dir = str(root)
+            if rounds > state.rounds:
+                state.rounds = rounds
+                ordered = {key: state.stages.get(key, StageRecord()) for key in stage_order(rounds)}
+                for key, rec in state.stages.items():
+                    if key not in ordered:
+                        ordered[key] = rec
+                ordered["deliver"] = StageRecord(status="pending")
+                state.stages = ordered
+                state.status = "running"
+                state.active_stage = state.next_incomplete_stage() or ""
+                state.save()
             return state
         if not idea.strip():
             raise ValueError("Provide --idea when starting a new loop run")

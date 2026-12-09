@@ -8,6 +8,7 @@ from fractions import Fraction
 import hashlib
 import json
 from math import ceil, dist, isfinite
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -50,6 +51,7 @@ from v2v.internal.browser import (
     serve_static,
 )
 from v2v.internal.ffmpeg import ensure_ffmpeg_on_path, ffmpeg_exe
+from v2v.internal.gl_backend import GL_BACKEND_ENV, LEGACY_GL_BACKEND_ENV, searched_gpu
 from v2v.internal.process import heavy_job, run_isolated
 from v2v.internal.recording_media import session_video
 
@@ -1021,6 +1023,7 @@ def capture_interaction_anchor(
     routes_path: Path | str | None = None,
     interaction: Mapping[str, Any] | None = None,
     outbound: Sequence[Mapping[str, Any]] | None = None,
+    after_pass: bool = False,
 ) -> dict[str, Any]:
     """Execute an explicit runtime interaction in headless Chromium and capture post-interaction `anchor.png` + views."""
     from playwright.sync_api import sync_playwright
@@ -1064,12 +1067,27 @@ def capture_interaction_anchor(
             if settle_ms > 0:
                 page.wait_for_timeout(settle_ms)
             page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
-            page.screenshot(path=anchor_path)
-            pixel_diff = _mean_abs_image_diff(before_path, anchor_path)
-            if pixel_diff < 1.5:
-                raise VerifyError(
-                    f"capture_interaction_anchor observed insufficient visual change (diff={pixel_diff:.2f} < 1.5)"
-                )
+            after_open_path = out / "after_open.png"
+            pass_steps = [dict(s) for s in (inter_raw.get("pass_probe") or [])]
+            if after_pass and pass_steps:
+                for step in pass_steps:
+                    RouteStep.from_dict(step)
+                page.screenshot(path=after_open_path)
+                pixel_diff = _mean_abs_image_diff(before_path, after_open_path)
+                if pixel_diff < 1.5:
+                    raise VerifyError(
+                        f"capture_interaction_anchor observed insufficient visual change (diff={pixel_diff:.2f} < 1.5)"
+                    )
+                pose = _walk(page, pass_steps, max_steps=20)
+                page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+                page.screenshot(path=anchor_path)
+            else:
+                page.screenshot(path=anchor_path)
+                pixel_diff = _mean_abs_image_diff(before_path, anchor_path)
+                if pixel_diff < 1.5:
+                    raise VerifyError(
+                        f"capture_interaction_anchor observed insufficient visual change (diff={pixel_diff:.2f} < 1.5)"
+                    )
             shot = page.evaluate("window.__gbbSceneProbe()")
             visible_objects = [obj for obj in (shot or {}).get("objects", []) if obj.get("visible", True)]
             topdown_path, views = _capture_frontier_views(page, out, pose["position"])
@@ -1084,9 +1102,11 @@ def capture_interaction_anchor(
         "game_dir": str(game),
         "checkpoint_id": ckpt["id"],
         "interaction_id": inter_raw.get("id", "interaction"),
+        "after_pass": bool(after_pass and pass_steps),
         "anchor_path": str(anchor_path),
         "anchor_sha256": sha256_file(anchor_path),
         "before_image": str(before_path),
+        **({"after_open_image": str(after_open_path)} if (after_pass and pass_steps) else {}),
         "pixel_diff": round(pixel_diff, 3),
         "pose": pose,
         "topdown_path": str(topdown_path),
@@ -1134,7 +1154,12 @@ def record_playthrough(
     final_frame = out / "final_frame.png"
     mp4_path = out / "playthrough.mp4"
 
-    with tempfile.TemporaryDirectory(prefix="v2v-playthrough-") as tmp_dir, serve_static(game) as url, sync_playwright() as playwright:
+    with (
+        searched_gpu(GL_BACKEND_ENV not in os.environ and LEGACY_GL_BACKEND_ENV not in os.environ),
+        tempfile.TemporaryDirectory(prefix="v2v-playthrough-") as tmp_dir,
+        serve_static(game) as url,
+        sync_playwright() as playwright,
+    ):
         browser = launch_chromium(playwright, headless=True)
         context = new_isolated_context(
             browser,

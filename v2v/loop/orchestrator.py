@@ -257,11 +257,7 @@ class CreationLoop:
                 "source_image": {"file": str(src_img)} if src_img else None,
                 "frontier_anchor": {"file": str(anchor_in)} if round_id > 0 else None,
                 "round_feedback": {"file": str(prev_feedback_path)} if (prev_feedback_path and prev_feedback_path.is_file()) else None,
-                "latent_frames": self.config.latent_frames,
-                "seed": self.config.seed,
                 "gate_round": self.policy.gate_round,
-                "fixture": str(self.config.fixture_video) if self.config.fixture_video else None,
-                "ssh": self.config.world_model_ssh,
             }
         )
         required = [plan_path, actions_path, obs_path, delta_path, trace_path, session_dir / "input.jsonl"]
@@ -319,14 +315,30 @@ class CreationLoop:
             f"Do NOT invent unsupported Matrix-Game args; default latent_frames={self.config.latent_frames}, seed={self.config.seed + round_id * 100}.",
             "Write exploration_plan.json -> validate-plan -> (optional capture-anchor) -> compile-plan -> rollout -> vision observe/sanity -> final usable delta.json.",
         ]
+        if round_id == 0:
+            notes.append(
+                f"Round 0 anchor command: run `./bin/v2v imagine anchor --brief {brief_path} --out {self.state.bootstrap_dir}` (pass the directory, not anchor.png) to produce {anchor_in}."
+            )
         if self.config.fixture_video:
             notes.append(f"Use fixture world-model video: --fixture {Path(self.config.fixture_video).resolve()}")
         elif self.config.world_model_ssh:
             notes.append(f"Use Matrix-Game SSH host: --ssh {self.config.world_model_ssh}")
-        if self.policy.gate_round is not None and round_id == self.policy.gate_round + 1:
+        if self.policy.gate_round is not None and round_id == self.policy.gate_round:
             notes.append(
-                f"Gate interaction exists in accepted_game ({self.policy.required_interaction_key}). If gate blocks frontier, "
-                f"set pre_interaction + anchor_policy='capture_after_interaction' and run `./bin/v2v verify capture-anchor` before rollout."
+                f"Gate-Setup Round (round {round_id}): the accepted game does NOT yet have a {self.policy.required_interaction_key} "
+                "gate trigger — Coding Station in THIS round will build it. Do NOT expect Matrix-Game to open the closed "
+                "gate or enter the room beyond it. Advance into the close-up gate approach/threshold to expose jambs, "
+                "flanking masonry, piers, and threshold floor contact; treat close-up doorway/threshold geometry as usable "
+                "buildable novelty (not a failure)."
+            )
+        elif self.policy.gate_round is not None and round_id == self.policy.gate_round + 1:
+            notes.append(
+                f"Post-Gate Round: the accepted game has a verified {self.policy.required_interaction_key} gate built in "
+                f"Round {self.policy.gate_round}. Set pre_interaction + anchor_policy='capture_after_interaction' and run "
+                f"`./bin/v2v verify capture-anchor --game {self.state.accepted_game_dir} "
+                f"--checkpoint round-{self.policy.gate_round:03d}-start --after-pass --out {rdir / 'post_open_anchor'}` before rollout "
+                "so the player opens the gate and steps cleanly onto the outer threshold landing overlooking unexplored space. "
+                "Use latent_frames=15 (or 18 on retry) with advance/cross-threshold/reveal-right to explore brand-new space beyond the landing."
             )
 
         task = Task(
@@ -385,11 +397,20 @@ class CreationLoop:
         else:
             ActionTrace.load(trace_path)
 
+        cap_report_path = rdir / "post_open_anchor" / "capture_report.json"
+        post_open_art: dict[str, str] = {}
+        if cap_report_path.is_file():
+            post_open_art["post_open_capture"] = str(cap_report_path)
+            anchor_captured = str(read_json(cap_report_path).get("anchor_path") or "")
+            if anchor_captured and Path(anchor_captured).is_file():
+                post_open_art["anchor"] = anchor_captured
+
         self.state.mark_completed(
             key,
             input_fp=input_fp,
             artifacts={
                 **({"brief": str(brief_path), "anchor": str(anchor_in)} if round_id == 0 else {}),
+                **post_open_art,
                 "exploration_plan": str(plan_path),
                 "actions": str(actions_path),
                 "observation": str(obs_path),
@@ -483,6 +504,12 @@ class CreationLoop:
             inputs["anchor"] = str(frontier["anchor_path"])
         if round_id == 0 and video_art.get("anchor"):
             inputs["anchor"] = str(video_art["anchor"])
+        post_cap_raw = video_art.get("post_open_capture")
+        post_cap = read_json(post_cap_raw) if (post_cap_raw and Path(post_cap_raw).is_file()) else None
+        if post_cap is not None:
+            inputs["post_open_capture"] = str(post_cap_raw)
+            if post_cap.get("anchor_path"):
+                inputs["anchor"] = str(post_cap["anchor_path"])
 
         require_interaction = self.policy.gate_round is not None and round_id == self.policy.gate_round
         notes = [
@@ -497,6 +524,8 @@ class CreationLoop:
                 [
                     f"Gate Round: implement a real {self.policy.required_interaction_key}-triggered gate (blocks while closed, opens & clears collision on {self.policy.required_interaction_key}).",
                     "Do NOT prebuild the world beyond the closed gate yet; stop at the gate threshold seam.",
+                    "Stand-off framing: stop `outbound` 2.0-2.4 m in front of the closed gate (close enough that Matrix-Game clears the doorway in <2s, yet far enough that `before_interaction.png` and `interaction_after.png` frame the full doorway jambs and opening leaves) with `KeyE` interaction reach >= 3.5 m.",
+                    "Short threshold apron + rich depth backdrop: behind the opened gate, build ONLY a short 4-5 m walkable stone threshold landing beyond the sill (just enough for `pass_probe` to step 2.0-2.5 m past the gate, ending at a clear stone step/collider — NEVER build a 25-40 m slab highway!). Keep `look.sky.visible = true` (moonlit twilight sky, NO opaque fog/mist cylinder) and surround the unwalkable distance beyond the 5 m landing (15-35 m away) with textured moonlit ruins ground/sand and distant low ruined masonry/pillar silhouettes against the twilight horizon so Matrix-Game has crisp parallax seeds to invent the Round 2 chamber without Round 1 prebuilding playable rooms.",
                     "Include `interaction` in creation_routes.json and pass `--require-interaction` when self-verifying seam.",
                 ]
             )
@@ -507,6 +536,13 @@ class CreationLoop:
                     "Include `from_spawn` and continuous `playthrough` (`spawn -> ... -> KeyE -> ... -> return to spawn`) in creation_routes.json.",
                 ]
             )
+            if post_cap is not None:
+                notes.append(
+                    f"Post-gate checkpoint pose: ?checkpoint={ckpt_id} must start with the gate OPEN at the exact pose in "
+                    "task.inputs.post_open_capture (`capture_report.json['pose']`) so replay and seam start at the exact Matrix-Game "
+                    "post-open landing anchor; normal root spawn (no ?checkpoint) must still start at round-000-start with the gate "
+                    "CLOSED so `from_spawn` and `playthrough` open it with KeyE."
+                )
 
         task = Task(
             phase="build",
@@ -582,6 +618,18 @@ class CreationLoop:
             ckpt_spec["pose"] = frontier["pose"]
         if frontier.get("landmarks"):
             ckpt_spec["objects"] = list(frontier["landmarks"])
+        post_cap_raw = video_art.get("post_open_capture")
+        if post_cap_raw and Path(post_cap_raw).is_file():
+            post_cap = read_json(post_cap_raw)
+            if post_cap.get("pose"):
+                ckpt_spec["pose"] = post_cap["pose"]
+            cap_objs = [
+                o.get("instance_id") or o.get("type_id")
+                for o in (post_cap.get("visible_objects") or [])
+                if o.get("instance_id") or o.get("type_id")
+            ]
+            if cap_objs:
+                ckpt_spec["objects"] = cap_objs
         historical = list(prev_world.checkpoints)
         historical_ids = [c.get("id") for c in historical]
         historical_routes = [

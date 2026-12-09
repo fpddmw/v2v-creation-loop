@@ -44,19 +44,47 @@ class ImageGenProvider(Protocol):
         ...
 
 
+def _read_api_key_file(path: str | Path) -> str:
+    """Load an API key from a raw text file or JSON credential file (`OPENAI_API_KEY` / `api_key`)."""
+    raw = Path(path).expanduser().resolve(strict=True).read_text(encoding="utf-8").strip()
+    if raw.startswith("{"):
+        payload = json.loads(raw)
+        if isinstance(payload, dict):
+            raw = str(payload.get("OPENAI_API_KEY") or payload.get("api_key") or "").strip()
+        else:
+            raw = ""
+    if not raw:
+        raise RuntimeError(f"API key file {path} does not contain a non-empty OPENAI_API_KEY")
+    return raw
+
+
 class OpenAIImageProvider:
     name = "openai"
 
-    def __init__(self, *, model: str = "gpt-image-1.5", base_url: str | None = None, api_key: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        model: str = "gpt-image-1.5",
+        base_url: str | None = None,
+        api_key: str | None = None,
+        api_key_file: str | Path | None = None,
+    ) -> None:
         self.model = model
-        self.base_url = (base_url or os.environ.get("OPENAI_BASE_URL", "https://api.openai.com/v1")).rstrip("/")
+        resolved_base = base_url or os.environ.get("V2V_IMAGE_BASE_URL") or os.environ.get("OPENAI_BASE_URL")
+        self.base_url = (resolved_base or "https://api.openai.com/v1").rstrip("/")
         self._api_key = api_key
+        env_key_file = os.environ.get("V2V_IMAGE_API_KEY_FILE", "").strip()
+        self._api_key_file = api_key_file or (env_key_file or None)
 
     @property
     def api_key(self) -> str:
-        key = self._api_key or os.environ.get("OPENAI_API_KEY", "").strip()
+        if self._api_key:
+            return self._api_key
+        if self._api_key_file:
+            return _read_api_key_file(self._api_key_file)
+        key = os.environ.get("OPENAI_API_KEY", "").strip()
         if not key:
-            raise RuntimeError("Set OPENAI_API_KEY for OpenAI image generation")
+            raise RuntimeError("Set V2V_IMAGE_API_KEY_FILE or OPENAI_API_KEY for OpenAI image generation")
         return key
 
     def preflight(self) -> dict[str, Any]:

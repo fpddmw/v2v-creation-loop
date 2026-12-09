@@ -18,8 +18,9 @@ Read all available inputs before emitting `exploration_plan.json`:
 ## 2. Five Decisions to Make
 1. **Where (`frontier_id`)**: Choose the active reachable frontier checkpoint (single active frontier per round).
 2. **Interaction (`pre_interaction` & `anchor_policy`)**:
-   - Decide whether a runtime interaction (such as pressing `KeyE` on a closed gate) must execute inside the real game BEFORE video generation.
-   - If so, set `pre_interaction: {"entity": "<id>", "action": "KeyE"}` and `anchor_policy: "capture_after_interaction"`; otherwise use `"bootstrap_image"` (Round 0) or `"current_frontier"`.
+   - **Gate-Setup Round (`round_id == gate_round`)**: the accepted game has no `KeyE` trigger yet (`anchor_policy: "current_frontier"`). Advance toward the doorway/threshold to ground its frame, jambs, flanking piers, and approach bay for the builder rather than expecting a closed gate to open on its own.
+   - **Post-Gate Round (`round_id == gate_round + 1`)**: run `./bin/v2v verify capture-anchor --after-pass` first (`pre_interaction: {"entity": "<id>", "action": "KeyE"}`, `anchor_policy: "capture_after_interaction"`, passing the gate round's starting checkpoint as noted in `task.notes`), inspect the rendered outer-landing `anchor.png`, then roll out into the unbuilt space beyond (`cross-threshold`, `advance`, `reveal-left`, or `reveal-right`).
+   - Otherwise use `"bootstrap_image"` (Round 0) or `"current_frontier"`.
 3. **Direction (`motion_template` & `reduce_rotation`)**:
    - Choose strictly one semantic primitive from `library/motion/`: `advance`, `reveal-left`, `reveal-right`, `cross-threshold`.
    - Use spatial views (`frontier_topdown/left/right.png`) to pick an unobstructed direction, NOT as direct inputs to Matrix-Game.

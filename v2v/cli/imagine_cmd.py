@@ -65,6 +65,11 @@ def register(parser: argparse.ArgumentParser) -> None:
     p_cplan.add_argument("--retry", type=int, default=0)
     p_cplan.set_defaults(handler=lambda a: imagine.compile_from_plan(a.plan, retry=a.retry, out_path=a.out))
 
+    p_pre = sub.add_parser("preflight", help="Check Matrix-Game (local or SSH) or fixture readiness")
+    p_pre.add_argument("--ssh", default=None)
+    p_pre.add_argument("--fixture", type=Path, default=None)
+    p_pre.set_defaults(handler=lambda a: imagine.preflight(ssh_host=a.ssh, fixture_video=a.fixture))
+
     p_roll = sub.add_parser("rollout", help="Run Matrix-Game (local or SSH) or fixture video rollout")
     p_roll.add_argument("--anchor", type=Path, required=True)
     p_roll.add_argument("--actions", type=Path, required=True)

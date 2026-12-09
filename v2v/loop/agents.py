@@ -127,6 +127,52 @@ class ManualRunner:
         )
 
 
+DEFAULT_CODEX_MODEL = "gpt-6.2-sol"
+DEFAULT_CODEX_REASONING = "xhigh"
+DEFAULT_CODEX_SANDBOX = "danger-full-access"
+_IMAGE_SUFFIXES = {".png", ".jpg", ".jpeg", ".webp"}
+_IMAGE_INPUT_PRIORITY = (
+    "anchor",
+    "source_image",
+    "evidence_sheet",
+    "contact_sheet",
+    "frontier_view_0",
+    "frontier_view_1",
+    "style_reference_0",
+)
+
+
+def resolve_codex_binary(configured: str | None = None) -> str | None:
+    """Resolve an executable Codex CLI binary from config, PATH, or macOS app bundles."""
+    candidate = (configured if configured is not None else os.environ.get("V2V_CODEX_BIN", "codex")).strip()
+    if not candidate:
+        candidate = "codex"
+    direct = Path(candidate).expanduser()
+    if direct.is_file() and os.access(direct, os.X_OK):
+        return str(direct.resolve())
+    on_path = shutil.which(candidate)
+    if on_path:
+        return on_path
+    if candidate != "codex":
+        return None
+
+    env_cli = (os.environ.get("CODEX_CLI_PATH") or "").strip()
+    fallbacks: list[Path] = []
+    if env_cli:
+        fallbacks.append(Path(env_cli).expanduser())
+    fallbacks.append(Path("/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"))
+    daemon_releases = sorted(
+        Path.home().glob(".codex/packages/app-server-daemon/releases/*/codex"),
+        key=lambda p: p.stat().st_mtime if p.exists() else 0.0,
+        reverse=True,
+    )
+    fallbacks.extend(daemon_releases)
+    for path in fallbacks:
+        if path.is_file() and os.access(path, os.X_OK):
+            return str(path.resolve())
+    return None
+
+
 class CodexRunner:
     """Invoke `codex exec` for one autonomous station session using Task JSON + static Skill paths."""
 
@@ -141,30 +187,74 @@ class CodexRunner:
         timeout_seconds: int = 1800,
         repo_root: Path | str | None = None,
         full_auto: bool = True,
+        sandbox_mode: str | None = None,
+        codex_home: str | Path | None = None,
     ) -> None:
-        self.codex_bin = (codex_bin or os.environ.get("V2V_CODEX_BIN", "codex")).strip()
-        self.model = model or os.environ.get("V2V_CODEX_MODEL")
-        self.reasoning_effort = reasoning_effort or os.environ.get("V2V_CODEX_REASONING")
+        self.codex_bin = (codex_bin or os.environ.get("V2V_CODEX_BIN", "codex")).strip() or "codex"
+        self.model = model or os.environ.get("V2V_CODEX_MODEL") or DEFAULT_CODEX_MODEL
+        self.reasoning_effort = reasoning_effort or os.environ.get("V2V_CODEX_REASONING") or DEFAULT_CODEX_REASONING
         self.timeout_seconds = int(timeout_seconds)
         self.repo_root = Path(repo_root).resolve() if repo_root else REPO_ROOT
         self.full_auto = bool(full_auto)
+        self.sandbox_mode = (
+            sandbox_mode
+            or os.environ.get("V2V_CODEX_SANDBOX")
+            or (DEFAULT_CODEX_SANDBOX if full_auto else "workspace-write")
+        )
+        env_home = os.environ.get("V2V_CODEX_HOME", "").strip()
+        self.codex_home = codex_home or (env_home or None)
+
+    def _subprocess_env(self) -> dict[str, str]:
+        """Strip OpenAI API keys so Codex CLI uses subscription auth while keeping image key-file path intact."""
+        env = dict(os.environ)
+        env.pop("OPENAI_API_KEY", None)
+        env.pop("OPENAI_BASE_URL", None)
+        if self.codex_home:
+            env["CODEX_HOME"] = str(Path(self.codex_home).expanduser().resolve())
+        return env
+
+    def _collect_images(self, task: Task) -> list[str]:
+        images: list[str] = []
+        seen: set[str] = set()
+        ordered_keys = [*_IMAGE_INPUT_PRIORITY, *(k for k in task.inputs if k not in _IMAGE_INPUT_PRIORITY)]
+        for key in ordered_keys:
+            raw = task.inputs.get(key)
+            if not isinstance(raw, str) or not raw:
+                continue
+            path = Path(raw).expanduser()
+            if path.suffix.lower() not in _IMAGE_SUFFIXES or not path.is_file():
+                continue
+            resolved = str(path.resolve())
+            if resolved in seen:
+                continue
+            seen.add(resolved)
+            images.append(resolved)
+            if len(images) >= 4:
+                break
+        return images
 
     def build_command(self, task: Task, task_path: Path, last_message_path: Path) -> tuple[list[str], str]:
         cmd = [
             self.codex_bin,
+            "--ask-for-approval",
+            "never",
             "exec",
+            "--sandbox",
+            self.sandbox_mode,
+            "--color",
+            "never",
             "--cd",
             str(self.repo_root),
             "--skip-git-repo-check",
             "--output-last-message",
             str(last_message_path),
         ]
-        if self.full_auto:
-            cmd.append("--full-auto")
         if self.model:
             cmd.extend(["--model", self.model])
         if self.reasoning_effort:
             cmd.extend(["-c", f"model_reasoning_effort={self.reasoning_effort}"])
+        for img in self._collect_images(task):
+            cmd.extend(["--image", img])
         cmd.append("-")
 
         repair_line = (
@@ -182,10 +272,10 @@ class CodexRunner:
         return cmd, prompt
 
     def run(self, task: Task, task_path: Path, log_dir: Path) -> AgentRunResult:
-        exe = shutil.which(self.codex_bin)
-        if not exe and not Path(self.codex_bin).is_file():
+        exe = resolve_codex_binary(self.codex_bin)
+        if not exe:
             raise FileNotFoundError(
-                f"Codex CLI binary {self.codex_bin!r} not found on PATH. "
+                f"Codex CLI binary {self.codex_bin!r} not found. "
                 "Install `codex`, set V2V_CODEX_BIN, or pass `--runner manual`."
             )
         log_dir = Path(log_dir).resolve()
@@ -194,8 +284,9 @@ class CodexRunner:
         last_msg_path = log_dir / "codex_last_message.txt"
         cmd, prompt = self.build_command(task, Path(task_path).resolve(), last_msg_path)
         proc = subprocess.run(
-            [exe or self.codex_bin, *cmd[1:]],
+            [exe, *cmd[1:]],
             input=prompt,
+            env=self._subprocess_env(),
             capture_output=True,
             text=True,
             timeout=self.timeout_seconds,

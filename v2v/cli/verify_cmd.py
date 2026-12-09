@@ -42,6 +42,7 @@ def _run_capture_anchor(args: argparse.Namespace) -> Any:
         args.out,
         routes_path=args.routes,
         interaction=interaction,
+        after_pass=bool(args.after_pass),
     )
 
 
@@ -116,6 +117,7 @@ def register(parser: argparse.ArgumentParser) -> None:
     p_cap.add_argument("--out", type=Path, required=True)
     p_cap.add_argument("--routes", type=Path, default=None)
     p_cap.add_argument("--interaction-json", type=Path, default=None)
+    p_cap.add_argument("--after-pass", action="store_true", help="Also walk verified pass_probe past the opened gate before capturing anchor")
     p_cap.set_defaults(handler=_run_capture_anchor)
 
     p_play = sub.add_parser("playthrough", help="Record continuous real-player playthrough video from root spawn")
