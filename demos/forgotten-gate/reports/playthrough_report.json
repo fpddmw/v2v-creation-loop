@@ -1,0 +1,40 @@
+{
+  "schema_version": "v2v.playthrough.v1",
+  "game_dir": "runs/forgotten-gate/accepted_game",
+  "video_path": "runs/forgotten-gate/delivery/playthrough/playthrough.mp4",
+  "final_frame": "runs/forgotten-gate/delivery/playthrough/final_frame.png",
+  "start_pose": {
+    "hfov_deg": 60,
+    "position": [
+      0,
+      1.65,
+      0
+    ],
+    "height_m": 1.65,
+    "yaw_deg": 0,
+    "pitch_deg": -0.25,
+    "roll_deg": 0,
+    "horizon_y": 0.4933
+  },
+  "end_pose": {
+    "hfov_deg": 60,
+    "position": [
+      -0.017,
+      1.65,
+      0.007
+    ],
+    "height_m": 1.65,
+    "yaw_deg": 0,
+    "pitch_deg": -0.25,
+    "roll_deg": 0,
+    "horizon_y": 0.4933
+  },
+  "max_distance_from_spawn_m": 54.524,
+  "return_distance_to_spawn_m": 0.018,
+  "step_count": 82,
+  "used_keys": [
+    "KeyW",
+    "KeyE"
+  ],
+  "errors": []
+}

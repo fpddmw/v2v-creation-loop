@@ -1,0 +1,17 @@
+{
+  "schema": "gamedevbench.pbr-library.v1",
+  "source": "Poly Haven (https://polyhaven.com)",
+  "license": "CC0-1.0",
+  "materials": {
+    "sand_01": {
+      "use": "beach sand",
+      "maps": {
+        "diff": "pbr/textures/sand_01/sand_01_diff_1k.jpg",
+        "nor_gl": "pbr/textures/sand_01/sand_01_nor_gl_1k.jpg",
+        "rough": "pbr/textures/sand_01/sand_01_rough_1k.jpg",
+        "ao": "pbr/textures/sand_01/sand_01_ao_1k.jpg"
+      }
+    }
+  },
+  "environments": {}
+}

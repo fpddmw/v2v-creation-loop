@@ -36,3 +36,15 @@ Coding Agent (AGENTS.md + skills/INDEX.md) ──▶ ./bin/v2v (CLI Adapter) ─
 # Run tests (contracts, providers, vision, workspace, CLI, real headless Chromium verification)
 uv run pytest -v
 ```
+
+## Live Creation Loop & Demo Showcase
+
+- **Dual-Agent Loop Harness (`v2v/loop/`)**: Orchestrates `video` (Director + GPU World Model rollout + Review), `coding` (Three.js build + controls/replay/seam/playthrough verification), `accept` (receipt reuse + atomic git snapshot promotion), and `deliver`.
+- **Featured E2E Demo — *The Forgotten Gate***: Packaged in [`demos/forgotten-gate/README.md`](demos/forgotten-gate/README.md) with the trimmed offline Three.js build ([`demos/forgotten-gate/game/`](demos/forgotten-gate/game/)), 117.8 s hardware-rendered playthrough video ([`demos/forgotten-gate/media/playthrough.mp4`](demos/forgotten-gate/media/playthrough.mp4)), round-by-round visual evidence sheets, and sanitized run reports.
+
+```sh
+# Play The Forgotten Gate locally (click canvas, WASD + mouse, E at the gate)
+python3 -m http.server 8765 --bind 127.0.0.1 -d demos/forgotten-gate/game
+```
+
+*Upstream attribution: branched from and built upon [Recreate-AAA/Recreate-AAA](https://github.com/Recreate-AAA/Recreate-AAA).*

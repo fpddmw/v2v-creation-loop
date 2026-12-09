@@ -1,0 +1,440 @@
+{
+  "schema_version": "v2v.workspace_kit.v1",
+  "style": "ancient-ruins",
+  "pack": "kaykit-dungeon",
+  "assets": [
+    {
+      "id": "wall_solid",
+      "category": "wall",
+      "path": "./assets/kit/wall_solid.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "corridor",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_arched",
+      "category": "arch",
+      "path": "./assets/kit/wall_arched.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "arch",
+        "landmark",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_cracked",
+      "category": "wall",
+      "path": "./assets/kit/wall_cracked.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.2594
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "ruin",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_broken",
+      "category": "wall",
+      "path": "./assets/kit/wall_broken.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "ruin",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_corner",
+      "category": "wall",
+      "path": "./assets/kit/wall_corner.glb",
+      "bounds_m": {
+        "width": 2.5,
+        "height": 4.0,
+        "depth": 2.5001
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "corner",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_tsplit",
+      "category": "wall",
+      "path": "./assets/kit/wall_tsplit.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 2.5001
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "junction",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_half",
+      "category": "wall",
+      "path": "./assets/kit/wall_half.glb",
+      "bounds_m": {
+        "width": 2.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "low_wall",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_pillar",
+      "category": "pillar",
+      "path": "./assets/kit/wall_pillar.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.5
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "pillar",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_archedwindow_open",
+      "category": "wall",
+      "path": "./assets/kit/wall_archedwindow_open.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "wall",
+        "window",
+        "sightline",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_archedwindow_gated",
+      "category": "wall",
+      "path": "./assets/kit/wall_archedwindow_gated.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [
+        "wall_archedwindow_gated"
+      ],
+      "tags": [
+        "wall",
+        "window",
+        "grate",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_gated",
+      "category": "gate",
+      "path": "./assets/kit/wall_gated.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [
+        "wall_gated"
+      ],
+      "tags": [
+        "gate",
+        "grate",
+        "landmark",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_doorway",
+      "category": "gate",
+      "path": "./assets/kit/wall_doorway.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 4.0,
+        "depth": 1.0
+      },
+      "movable_nodes": [
+        "wall_doorway_door",
+        "wall_doorway"
+      ],
+      "tags": [
+        "door",
+        "gate",
+        "interactive",
+        "landmark",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "wall_doorway_sides",
+      "category": "arch",
+      "path": "./assets/kit/wall_doorway_sides.glb",
+      "bounds_m": {
+        "width": 5.0,
+        "height": 4.0,
+        "depth": 4.0
+      },
+      "movable_nodes": [
+        "wall_doorway_sides"
+      ],
+      "tags": [
+        "arch",
+        "doorframe",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "pillar",
+      "category": "pillar",
+      "path": "./assets/kit/pillar.glb",
+      "bounds_m": {
+        "width": 1.5,
+        "height": 4.0,
+        "depth": 1.5
+      },
+      "movable_nodes": [],
+      "tags": [
+        "pillar",
+        "landmark",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "pillar_decorated",
+      "category": "pillar",
+      "path": "./assets/kit/pillar_decorated.glb",
+      "bounds_m": {
+        "width": 2.232,
+        "height": 4.0,
+        "depth": 1.7102
+      },
+      "movable_nodes": [],
+      "tags": [
+        "pillar",
+        "landmark",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "column",
+      "category": "pillar",
+      "path": "./assets/kit/column.glb",
+      "bounds_m": {
+        "width": 0.7,
+        "height": 1.4,
+        "depth": 0.7
+      },
+      "movable_nodes": [],
+      "tags": [
+        "column",
+        "landmark",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "floor_tile_large",
+      "category": "floor",
+      "path": "./assets/kit/floor_tile_large.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 0.15,
+        "depth": 4.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "walkable",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "floor_tile_large_rocks",
+      "category": "floor",
+      "path": "./assets/kit/floor_tile_large_rocks.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 0.6362,
+        "depth": 4.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "rubble",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "floor_tile_small_broken",
+      "category": "floor",
+      "path": "./assets/kit/floor_tile_small_broken.glb",
+      "bounds_m": {
+        "width": 2.0,
+        "height": 0.15,
+        "depth": 2.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "broken",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "floor_tile_big_grate",
+      "category": "floor",
+      "path": "./assets/kit/floor_tile_big_grate.glb",
+      "bounds_m": {
+        "width": 4.0,
+        "height": 1.05,
+        "depth": 4.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "grate",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "floor_foundation",
+      "category": "floor",
+      "path": "./assets/kit/floor_foundation.glb",
+      "bounds_m": {
+        "width": 2.2,
+        "height": 2.0,
+        "depth": 2.2
+      },
+      "movable_nodes": [],
+      "tags": [
+        "floor",
+        "plinth",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "stairs_wide",
+      "category": "stairs",
+      "path": "./assets/kit/stairs_wide.glb",
+      "bounds_m": {
+        "width": 7.0,
+        "height": 5.1,
+        "depth": 4.0
+      },
+      "movable_nodes": [],
+      "tags": [
+        "stairs",
+        "elevation",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "torch_lit",
+      "category": "lighting",
+      "path": "./assets/kit/torch_lit.glb",
+      "bounds_m": {
+        "width": 0.5503,
+        "height": 1.1258,
+        "depth": 0.5503
+      },
+      "movable_nodes": [],
+      "tags": [
+        "torch",
+        "fire",
+        "landmark",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "torch_mounted",
+      "category": "lighting",
+      "path": "./assets/kit/torch_mounted.glb",
+      "bounds_m": {
+        "width": 0.5503,
+        "height": 1.0625,
+        "depth": 0.6158
+      },
+      "movable_nodes": [],
+      "tags": [
+        "torch",
+        "wall_light",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "rubble_large",
+      "category": "prop",
+      "path": "./assets/kit/rubble_large.glb",
+      "bounds_m": {
+        "width": 8.1293,
+        "height": 3.4961,
+        "depth": 3.1831
+      },
+      "movable_nodes": [],
+      "tags": [
+        "rubble",
+        "ruin",
+        "ancient-ruins"
+      ]
+    },
+    {
+      "id": "chest",
+      "category": "prop",
+      "path": "./assets/kit/chest.glb",
+      "bounds_m": {
+        "width": 1.7,
+        "height": 1.3,
+        "depth": 1.4458
+      },
+      "movable_nodes": [
+        "chest_lid"
+      ],
+      "tags": [
+        "chest",
+        "landmark",
+        "ancient-ruins"
+      ]
+    }
+  ]
+}

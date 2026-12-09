@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>The Forgotten Gate</title>
+  <style>
+    html, body, canvas { width: 100%; height: 100%; margin: 0; display: block; }
+    body { background: #202731; overflow: hidden; }
+    canvas { cursor: crosshair; outline: none; }
+    #load-error { position: absolute; inset: 1rem auto auto 1rem; color: #f3ded1; font: 1rem system-ui; }
+    .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./lib/three.module.js",
+        "three/addons/": "./lib/addons/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <canvas tabindex="0" aria-label="The Forgotten Gate" aria-describedby="controls">
+    This game requires WebGL.
+  </canvas>
+  <span id="controls" class="sr-only">Move with W, A, S and D. Click the view to capture the mouse. Press E near the gate to open it.</span>
+  <div id="load-error" role="alert" hidden></div>
+  <script type="module" src="./game.js"></script>
+</body>
+</html>

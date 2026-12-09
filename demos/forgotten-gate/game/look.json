@@ -1,0 +1,90 @@
+{
+  "version": 1,
+  "sky": {
+    "mode": "sky",
+    "sunAzimuth": 145,
+    "sunElevation": 16,
+    "sunIntensity": 0,
+    "sunColor": "#f4c892",
+    "haze": 0.14,
+    "clouds": 0.15,
+    "cloudScale": 1.0,
+    "zenith": "#757f91",
+    "horizon": "#787a7b",
+    "ground": "#68636a",
+    "brightness": 1.0,
+    "ambient": 0.72,
+    "room": {
+      "ceiling": "#a1aabd",
+      "walls": "#78869b",
+      "floor": "#777681",
+      "level": 1.23
+    }
+  },
+  "fog": {
+    "density": 0.014,
+    "height": 35,
+    "base": 0,
+    "glow": 0.45,
+    "color": "#384558"
+  },
+  "post": {
+    "exposure": 1.05,
+    "toneMapping": "agx",
+    "contrast": 1.04,
+    "saturation": 1.02,
+    "temperature": 0.03,
+    "tint": 0.0,
+    "lift": 0.0,
+    "gain": 1.0,
+    "vignette": 0.08,
+    "grain": 0.0,
+    "bloom": {
+      "strength": 0.18,
+      "radius": 0.4,
+      "threshold": 2.2
+    }
+  },
+  "shadows": {
+    "extent": 60,
+    "far": 400
+  },
+  "surfaces": {
+    "floor": {
+      "type": "concrete",
+      "color": "#6a6a70",
+      "roughness": 0.9,
+      "variation": 0.23,
+      "bump": 0.24
+    },
+    "wall": {
+      "type": "plaster",
+      "color": "#555f6e",
+      "roughness": 0.92,
+      "variation": 0.04,
+      "bump": 0.12
+    },
+    "arch": {
+      "type": "concrete",
+      "color": "#ae9074",
+      "roughness": 0.88,
+      "variation": 0.04,
+      "bump": 0.12
+    },
+    "pillar": {
+      "type": "concrete",
+      "color": "#777c81",
+      "roughness": 0.88,
+      "variation": 0.04,
+      "bump": 0.1
+    },
+    "gate": {
+      "type": "bare_metal",
+      "color": "#aa8d59",
+      "roughness": 0.64,
+      "metalness": 0.28,
+      "variation": 0.05,
+      "bump": 0.12
+    }
+  }
+}

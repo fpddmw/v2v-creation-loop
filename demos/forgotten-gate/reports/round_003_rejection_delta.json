@@ -1,0 +1,35 @@
+{
+  "usable": false,
+  "reason": "Both budgeted rollouts preserved the inherited seam and showed forward parallax. In the wider second reveal, the late left turn exposed more of the same capped wall and rubble edge. The two near stones and the distant scatter remain traceable to the anchor. Samples 0, 6, 9, and 11 at 0.250000, 2.583333, 3.833333, and 4.583333 s show no additional opening, floor boundary, or distinct masonry beyond the pre-existing courtyard. The ending at 4.666667 s confirms the same sightline.",
+  "connection": "From round-003-start the level-looking, continuous blue-gray courtyard surface extends forward between the inherited left rubble and the near-right scatter stone. The turn stays alongside the existing flank and ends facing the same low capped wall. The sampled views establish no separate extension.",
+  "shared_landmarks": [
+    "r002-right-ruin-flank: dark angular rubble along the left margin in samples 0, 6, 9, and 11 at 0.250000, 2.583333, 3.833333, and 4.583333 s. The broad right foreground stone matches the anchor in samples 0 and 3 at 0.250000 and 1.416667 s before leaving the frame.",
+    "r001-moonlit-ruins: the straight cap and outer wall face behind the rubble remain aligned in samples 0, 6, 9, and 11 at 0.250000, 2.583333, 3.833333, and 4.583333 s.",
+    "The smaller central beveled block matches the anchor in sample 0 at 0.250000 s, then grows and moves toward screen right as the view turns left in samples 6, 9, and 11 at 2.583333, 3.833333, and 4.583333 s."
+  ],
+  "visible_additions": [],
+  "inferred_fill": [],
+  "ignored_artifacts": [
+    "The ground texture loses edge definition and drifts slightly in samples 9 and 11 at 3.833333 and 4.583333 s. Neither change defines new terrain geometry."
+  ],
+  "verdict": {
+    "continuity": "pass",
+    "novelty": "fail",
+    "geometry": "pass",
+    "buildability": "pass"
+  },
+  "failure_type": "insufficient_exploration",
+  "evidence_frames": [
+    0,
+    3,
+    6,
+    9,
+    11
+  ],
+  "retry_hint": {
+    "motion_template": "advance",
+    "reduce_rotation": true,
+    "latent_frames": 15,
+    "note": "Both rollout slots were used. If exploration is reopened with a new budget, first verify a reachable seam with a clear approach toward architectural depth beyond the accepted rubble edge."
+  }
+}
